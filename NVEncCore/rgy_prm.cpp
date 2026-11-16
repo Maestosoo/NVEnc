@@ -900,6 +900,7 @@ bool LUT3DParams::operator!=(const LUT3DParams &x) const {
 
 VppColorspace::VppColorspace() :
     enable(false),
+    afterTrueHDR(false),
     hdr2sdr(),
     lut3d(),
     convs() {
@@ -908,6 +909,7 @@ VppColorspace::VppColorspace() :
 
 bool VppColorspace::operator==(const VppColorspace &x) const {
     if (enable != x.enable
+        || afterTrueHDR != x.afterTrueHDR
         || x.hdr2sdr != this->hdr2sdr
         || x.lut3d != this->lut3d
         || x.convs.size() != this->convs.size()) {

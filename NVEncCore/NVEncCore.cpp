@@ -3000,7 +3000,8 @@ std::vector<VppType> NVEncCore::CreateVppFilterOrder(const InEncodeVideoParam *i
     const bool delayCspConvForDeint = useInputCspForDeint && cspConvRequired;
 
     auto addColorspaceFilters = [&]() {
-        if (inputParam->vpp.colorspace.enable) {
+        // after_truehdr=true の場合は、ngx-truehdrの直後に追加する (下記)
+        if (inputParam->vpp.colorspace.enable && !inputParam->vpp.colorspace.afterTrueHDR) {
 #if 0
             bool requireOpenCL = inputParam->vpp.colorspace.hdr2sdr.tonemap != HDR2SDR_DISABLED || inputParam->vpp.colorspace.lut3d.table_file.length() > 0;
             if (!requireOpenCL) {
@@ -3115,6 +3116,8 @@ std::vector<VppType> NVEncCore::CreateVppFilterOrder(const InEncodeVideoParam *i
     if (inputParam->vpp.pad.enable)        filterPipeline.push_back(VppType::CL_PAD);
     if (inputParam->vpp.overlay.size() > 0)  filterPipeline.push_back(VppType::CL_OVERLAY);
     if (inputParam->vppnv.ngxTrueHDR.enable)     filterPipeline.push_back(VppType::NGX_TRUEHDR);
+    // --vpp-colorspace after_truehdr=true: ngx-truehdrの出力(BT.2020/PQ)に色変換・3D LUTを適用する
+    if (inputParam->vpp.colorspace.enable && inputParam->vpp.colorspace.afterTrueHDR) filterPipeline.push_back(VppType::CL_COLORSPACE);
     if (inputParam->vpp.onnx.enable)       filterPipeline.push_back(VppType::CL_ONNX);
     if (inputParam->vpp.rife_ov.enable)    filterPipeline.push_back(VppType::CL_RIFE_OV);
     if (inputParam->vpp.anime4k.enable)     filterPipeline.push_back(VppType::CL_ANIME4K);

@@ -2046,6 +2046,7 @@ struct LUT3DParams {
 
 struct VppColorspace {
     bool enable;
+    bool afterTrueHDR; // フィルタチェーン先頭ではなく、ngx-truehdrの後に適用する (HDR出力へのLUT適用用)
     HDR2SDRParams hdr2sdr;
     LUT3DParams lut3d;
     std::vector<ColorspaceConv> convs;

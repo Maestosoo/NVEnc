@@ -1956,6 +1956,7 @@ Vpp filters will be applied in fixed order, regardless of the order in the comma
 - [--vpp-padding](#--vpp-pad-intintintint)
 - [--vpp-overlay](#--vpp-overlay-param1value1param2value2)
 - [--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2)
+- [--vpp-colorspace](#--vpp-colorspace-param1value1param2value2) (`after_truehdr=true`)
 - [--vpp-fruc](#--vpp-fruc-param1value1param2value2)
 - [--vpp-anime4k-shader](#--vpp-anime4k-shader-param1value1param2value2)
 - [--vpp-onnx](#--vpp-onnx-param1value1param2value2)
@@ -2000,6 +2001,10 @@ Values for parameters will be copied from input file for "input" when using avhw
     ```
     nearest, trilinear, tetrahedral, pyramid, prism
     ```
+  
+  - after_truehdr=&lt;bool&gt;  (default: false)  
+    Run this filter right after [--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2) instead of at the start of the filter chain.
+    The filter then receives the HDR output of --vpp-ngx-truehdr (BT.2020, PQ), so a 3D LUT made for HDR10 video can be applied to it in the same run.
   
   - hdr2sdr=&lt;string&gt;  
     Enables HDR10 to SDR by selected tone-mapping.  
@@ -2062,6 +2067,9 @@ Values for parameters will be copied from input file for "input" when using avhw
   
   example4: using lut3d
   --vpp-colorspace lut3d="example.cube",lut3d_interp=trilinear
+  
+  example5: applying a 3D LUT for HDR10 video to the output of --vpp-ngx-truehdr
+  --vpp-ngx-truehdr --vpp-colorspace lut3d="hdr10.cube",lut3d_interp=tetrahedral,after_truehdr=true
   ```
 
 ### --vpp-libplacebo-tonemapping [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...

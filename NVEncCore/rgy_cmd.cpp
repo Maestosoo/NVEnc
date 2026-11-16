@@ -1092,7 +1092,7 @@ int parse_one_vpp_option(const TCHAR *option_name, const TCHAR *strInput[], int 
         const auto paramList = std::vector<std::string>{
             "matrix", "colormatrix", "colorprim", "transfer", "range", "colorrange", "source_peak", "approx_gamma",
             "hdr2sdr", "ldr_nits", "a", "b", "c", "d", "e", "f", "contrast", "peak",
-            "desat_base", "desat_strength", "desat_exp", "lut3d", "lut3d_interp" };
+            "desat_base", "desat_strength", "desat_exp", "lut3d", "lut3d_interp", "after_truehdr" };
 
         for (const auto &param : param_list) {
             auto pos = param.find_first_of(_T("="));
@@ -1333,6 +1333,16 @@ int parse_one_vpp_option(const TCHAR *option_name, const TCHAR *strInput[], int 
                         vpp->colorspace.lut3d.interp = (LUT3DInterp)value;
                     } else {
                         print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val, list_vpp_colorspace_lut3d_interp);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("after_truehdr")) {
+                    bool b = false;
+                    if (!cmd_string_to_bool(&b, param_val)) {
+                        vpp->colorspace.afterTrueHDR = b;
+                    } else {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
                         return 1;
                     }
                     continue;
@@ -14100,6 +14110,7 @@ tstring gen_cmd(const RGYParamVpp *param, const RGYParamVpp *defaultPrm, bool sa
             }
             ADD_PATH(_T("lut3d"), colorspace.lut3d.table_file.c_str());
             ADD_LST(_T("lut3d_interp"), colorspace.lut3d.interp, list_vpp_colorspace_lut3d_interp);
+            ADD_BOOL(_T("after_truehdr"), colorspace.afterTrueHDR);
             ADD_LST(_T("hdr2sdr"), colorspace.hdr2sdr.tonemap, list_vpp_hdr2sdr);
             ADD_FLOAT(_T("ldr_nits"), colorspace.hdr2sdr.ldr_nits, 1);
             ADD_FLOAT(_T("source_peak"), colorspace.hdr2sdr.hdr_source_peak, 1);
@@ -17040,6 +17051,7 @@ tstring gen_cmd_help_vpp() {
     str += _T("      lut3d_interp=<string>       3D LUT interpolation. (default: tetrahedral)\n");
     str += rgy_cmd_help_values(list_vpp_colorspace_lut3d_interp);
     str += _T("        when: lut3d\n");
+    str += _T("      after_truehdr=<bool>        Run after ngx-truehdr instead of first, to apply a LUT to the HDR output. (default: false)\n");
     str += _T("      hdr2sdr=<string>            HDR10-to-SDR tone-mapping operator. (default: none)\n");
     str += rgy_cmd_help_values(list_vpp_hdr2sdr);
     str += strsprintf(_T("      source_peak=<float>         HDR source peak luminance in nits. (default: %.1f)\n"), FILTER_DEFAULT_COLORSPACE_HDR_SOURCE_PEAK);
