@@ -47,8 +47,9 @@ public:
     sInputCrop      crop;
     RGYPoolAVPacket *poolPkt;
     std::vector<const AVStream *> attachmentStreams;
+    VideoVUIInfo    vui; // このフィルタの位置でのフレームのVUI (matrix=auto用)
 
-    NVEncFilterParamSubburn() : subburn(), videoOutTimebase(), videoInputStream(nullptr), videoInputFirstKeyPts(0), videoInfo(), streamIn(), crop(), poolPkt(nullptr), attachmentStreams() {};
+    NVEncFilterParamSubburn() : subburn(), videoOutTimebase(), videoInputStream(nullptr), videoInputFirstKeyPts(0), videoInfo(), streamIn(), crop(), poolPkt(nullptr), attachmentStreams(), vui() {};
     virtual ~NVEncFilterParamSubburn() {};
     virtual tstring print() const override {
         return subburn.print();
@@ -96,8 +97,13 @@ protected:
     RGY_ERR procFrameText(RGYFrameInfo *pOutputFrame, int64_t frameTimeMs, cudaStream_t stream);
     RGY_ERR procFrameBitmap(RGYFrameInfo *pOutputFrame, const int64_t frameTimeMs, const sInputCrop& crop, const bool forced_subs_only, cudaStream_t stream);
     RGY_ERR procFrame(RGYFrameInfo *pOutputFrame, cudaStream_t stream);
+    RGY_ERR initColorMatrix(const std::shared_ptr<NVEncFilterParamSubburn> prm);
+    void rgbToYuv(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v) const;
 
     int m_subType; //字幕の種類
+    CspMatrix m_colorMatrix; //字幕の色をYUVにする行列 (RGY_MATRIX_UNSPECIFIEDなら従来通りBT.601の整数演算)
+    bool m_colorFullRange;
+    double m_colorKr, m_colorKb;
     unique_ptr<AVFormatContext, RGYAVDeleter<AVFormatContext>> m_formatCtx;     //ファイル読み込みの際に使用する(トラックを受け取る場合はnullptr)
     int m_subtitleStreamIndex; //ファイル読み込みの際に使用する(トラックを受け取る場合は-1)
     const AVCodec *m_outCodecDecode; //変換する元のコーデック

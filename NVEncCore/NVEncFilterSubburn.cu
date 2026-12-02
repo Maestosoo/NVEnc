@@ -243,9 +243,8 @@ SubImageData NVEncFilterSubburn::textRectToImage(const ASS_Image *image, cudaStr
     const uint8_t subB = (uint8_t)((subColor >>  8) & 0xff);
     const uint8_t subA = (uint8_t)(255 - (subColor        & 0xff));
 
-    const uint8_t subY = (uint8_t)clamp((( 66 * subR + 129 * subG +  25 * subB + 128) >> 8) +  16, 0, 255);
-    const uint8_t subU = (uint8_t)clamp(((-38 * subR -  74 * subG + 112 * subB + 128) >> 8) + 128, 0, 255);
-    const uint8_t subV = (uint8_t)clamp(((112 * subR -  94 * subG -  18 * subB + 128) >> 8) + 128, 0, 255);
+    uint8_t subY = 0, subU = 0, subV = 0;
+    rgbToYuv(subR, subG, subB, subY, subU, subV);
 
     //YUVで字幕の画像データを構築
     for (int j = 0; j < image->h; j++) {
@@ -257,7 +256,7 @@ SubImageData NVEncFilterSubburn::textRectToImage(const ASS_Image *image, cudaStr
             PLANE_DST(planeY, i + x_offset, j + y_offset) = subY;
             PLANE_DST(planeU, i + x_offset, j + y_offset) = subU;
             PLANE_DST(planeV, i + x_offset, j + y_offset) = subV;
-            PLANE_DST(planeA, i + x_offset, j + y_offset) = (uint8_t)clamp(((int)subA * alpha) >> 8, 0, 255);
+            PLANE_DST(planeA, i + x_offset, j + y_offset) = (uint8_t)clamp(((int)subA * alpha + 127) / 255, 0, 255);
             #undef PLANE_DST
         }
     }
@@ -375,9 +374,8 @@ SubImageData NVEncFilterSubburn::bitmapRectToImage(const AVSubtitleRect *rect, c
         const uint8_t subG = (uint8_t)((subColor >>  8) & 0xff);
         const uint8_t subB = (uint8_t)(subColor        & 0xff);
 
-        const uint8_t subY = (uint8_t)clamp((( 66 * subR + 129 * subG +  25 * subB + 128) >> 8) +  16, 0, 255);
-        const uint8_t subU = (uint8_t)clamp(((-38 * subR -  74 * subG + 112 * subB + 128) >> 8) + 128, 0, 255);
-        const uint8_t subV = (uint8_t)clamp(((112 * subR -  94 * subG -  18 * subB + 128) >> 8) + 128, 0, 255);
+        uint8_t subY = 0, subU = 0, subV = 0;
+        rgbToYuv(subR, subG, subB, subY, subU, subV);
 
         colorTableYUVA[ic] = ((subA << 24) | (subV << 16) | (subU << 8) | subY);
     }

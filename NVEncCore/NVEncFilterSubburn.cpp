@@ -105,6 +105,10 @@ static bool font_attached(const AVStream *stream) {
 
 NVEncFilterSubburn::NVEncFilterSubburn() :
     m_subType(0),
+    m_colorMatrix(RGY_MATRIX_UNSPECIFIED),
+    m_colorFullRange(false),
+    m_colorKr(0.299),
+    m_colorKb(0.114),
     m_formatCtx(),
     m_subtitleStreamIndex(-1),
     m_outCodecDecode(nullptr),
@@ -378,8 +382,13 @@ RGY_ERR NVEncFilterSubburn::InitLibAss(const std::shared_ptr<NVEncFilterParamSub
     }
     const int width = prm->videoInfo.srcWidth - prm->videoInfo.crop.e.left - prm->videoInfo.crop.e.right;
     const int height = prm->videoInfo.srcHeight - prm->videoInfo.crop.e.up - prm->videoInfo.crop.e.bottom;
-    m_ass.p_ass_set_frame_size()(m_assRenderer.get(), width, height);
+    // 描画はこのフィルタの位置でのフレームのサイズで行う (after_truehdr=true では拡大後のサイズ)
+    // storage sizeは元の動画のサイズのまま
+    const int frameWidth  = (prm->frameIn.width  > 0) ? prm->frameIn.width  : width;
+    const int frameHeight = (prm->frameIn.height > 0) ? prm->frameIn.height : height;
+    m_ass.p_ass_set_frame_size()(m_assRenderer.get(), frameWidth, frameHeight);
     m_ass.p_ass_set_storage_size()(m_assRenderer.get(), width, height);
+    AddMessage(RGY_LOG_DEBUG, _T("libass frame size %dx%d, storage size %dx%d\n"), frameWidth, frameHeight, width, height);
 
     const AVRational sar = { prm->videoInfo.sar[0], prm->videoInfo.sar[1] };
     double par = 1.0;
@@ -439,6 +448,10 @@ RGY_ERR NVEncFilterSubburn::init(shared_ptr<NVEncFilterParam> pParam, shared_ptr
     prm->frameOut = prm->frameIn;
     m_queueSubPackets.init();
 
+    if ((sts = initColorMatrix(prm)) != RGY_ERR_NONE) {
+        return sts;
+    }
+
     //字幕読み込み・デコーダの初期化
     if ((sts = initAVCodec(prm)) != RGY_ERR_NONE) {
         return sts;
@@ -470,9 +483,64 @@ RGY_ERR NVEncFilterSubburn::init(shared_ptr<NVEncFilterParam> pParam, shared_ptr
         prm->subburn.scale = 1.0f;
     }
 
-    setFilterInfo(pParam->print());
+    tstring info = pParam->print();
+    if (m_colorMatrix != RGY_MATRIX_UNSPECIFIED) {
+        info += strsprintf(_T(", colors to %s %s"), get_cx_desc(list_colormatrix, m_colorMatrix), m_colorFullRange ? _T("full") : _T("limited"));
+    }
+    setFilterInfo(info);
     m_param = prm;
     return sts;
+}
+
+RGY_ERR NVEncFilterSubburn::initColorMatrix(const std::shared_ptr<NVEncFilterParamSubburn> prm) {
+    // matrix=undef (既定) は従来通り、BT.601 limitedの整数演算 (rgbToYuv)
+    m_colorMatrix = prm->subburn.matrix;
+    m_colorFullRange = false;
+    if (m_colorMatrix == RGY_MATRIX_UNSPECIFIED) {
+        return RGY_ERR_NONE;
+    }
+    if (m_colorMatrix == RGY_MATRIX_AUTO) {
+        // このフィルタの位置でのフレームのVUIに従う
+        m_colorMatrix = prm->vui.matrix;
+        m_colorFullRange = prm->vui.colorrange == RGY_COLORRANGE_FULL;
+    }
+    if (m_colorMatrix == RGY_MATRIX_AUTO || m_colorMatrix == RGY_MATRIX_UNSPECIFIED || (int)m_colorMatrix == COLOR_VALUE_AUTO_RESOLUTION) {
+        // VUIから決まらない場合は解像度から
+        m_colorMatrix = (prm->frameIn.height >= 720) ? RGY_MATRIX_BT709 : RGY_MATRIX_ST170_M;
+    }
+    switch (m_colorMatrix) {
+    case RGY_MATRIX_BT709:      m_colorKr = 0.2126; m_colorKb = 0.0722; break;
+    case RGY_MATRIX_BT470_BG:
+    case RGY_MATRIX_ST170_M:    m_colorKr = 0.299;  m_colorKb = 0.114;  break;
+    case RGY_MATRIX_ST240_M:    m_colorKr = 0.212;  m_colorKb = 0.087;  break;
+    case RGY_MATRIX_FCC:        m_colorKr = 0.30;   m_colorKb = 0.11;   break;
+    case RGY_MATRIX_BT2020_NCL: m_colorKr = 0.2627; m_colorKb = 0.0593; break;
+    default:
+        AddMessage(RGY_LOG_ERROR, _T("matrix=%s is not supported by vpp-subburn.\n"), get_cx_desc(list_colormatrix, m_colorMatrix));
+        return RGY_ERR_UNSUPPORTED;
+    }
+    AddMessage(RGY_LOG_DEBUG, _T("subtitle colors to %s %s\n"), get_cx_desc(list_colormatrix, m_colorMatrix), m_colorFullRange ? _T("full") : _T("limited"));
+    return RGY_ERR_NONE;
+}
+
+void NVEncFilterSubburn::rgbToYuv(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v) const {
+    if (m_colorMatrix == RGY_MATRIX_UNSPECIFIED) {
+        // 従来通り
+        y = (uint8_t)clamp((( 66 * r + 129 * g +  25 * b + 128) >> 8) +  16, 0, 255);
+        u = (uint8_t)clamp(((-38 * r -  74 * g + 112 * b + 128) >> 8) + 128, 0, 255);
+        v = (uint8_t)clamp(((112 * r -  94 * g -  18 * b + 128) >> 8) + 128, 0, 255);
+        return;
+    }
+    const double fr = r / 255.0, fg = g / 255.0, fb = b / 255.0;
+    const double fy = m_colorKr * fr + (1.0 - m_colorKr - m_colorKb) * fg + m_colorKb * fb;
+    const double fu = (fb - fy) / (2.0 * (1.0 - m_colorKb));
+    const double fv = (fr - fy) / (2.0 * (1.0 - m_colorKr));
+    const double scaleY = m_colorFullRange ? 255.0 : 219.0;
+    const double scaleC = m_colorFullRange ? 255.0 : 224.0;
+    const double offsetY = m_colorFullRange ? 0.0 : 16.0;
+    y = (uint8_t)clamp((int)std::lround(offsetY + scaleY * fy), 0, 255);
+    u = (uint8_t)clamp((int)std::lround(128.0 + scaleC * fu), 0, 255);
+    v = (uint8_t)clamp((int)std::lround(128.0 + scaleC * fv), 0, 255);
 }
 
 int NVEncFilterSubburn::targetTrackIdx() {

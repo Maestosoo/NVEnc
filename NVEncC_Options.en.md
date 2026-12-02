@@ -1957,6 +1957,7 @@ Vpp filters will be applied in fixed order, regardless of the order in the comma
 - [--vpp-overlay](#--vpp-overlay-param1value1param2value2)
 - [--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2)
 - [--vpp-colorspace](#--vpp-colorspace-param1value1param2value2) (`after_truehdr=true`)
+- [--vpp-subburn](#--vpp-subburn-param1value1param2value2) (`after_truehdr=true`)
 - [--vpp-fruc](#--vpp-fruc-param1value1param2value2)
 - [--vpp-anime4k-shader](#--vpp-anime4k-shader-param1value1param2value2)
 - [--vpp-onnx](#--vpp-onnx-param1value1param2value2)
@@ -3251,6 +3252,18 @@ The npp dlls can be downloaded from [this link](https://github.com/rigaya/NVEnc/
   - forced_subs_only=&lt;bool&gt;  
     render forced subs only (default: off).
   
+  - after_truehdr=&lt;bool&gt;  (default: false)  
+    Burn in the subtitles near the end of the filter chain, after [--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2) and after [--vpp-colorspace](#--vpp-colorspace-param1value1param2value2) with `after_truehdr=true`, instead of before resizing.
+    The subtitles are then drawn on the final, resized frames, and they are not changed by the filters before them, e.g. not made brighter by --vpp-ngx-truehdr.
+  
+  - matrix=&lt;string&gt;  (default: undef)  
+    Matrix used to convert the subtitle colors to YUV.
+    - undef ... BT.601, limited range (as before)
+    - auto ... the matrix and range of the frames where the subtitles are burned in (bt2020nc after --vpp-ngx-truehdr)
+    - bt709, smpte170m, bt470bg, smpte240m, fcc, bt2020nc
+  
+  Text subtitles are rendered at the size of the frames where they are burned in.
+  
 - Examples
   ```
   Example1: burn in subtitle from the track of the input file
@@ -3261,6 +3274,9 @@ The npp dlls can be downloaded from [this link](https://github.com/rigaya/NVEnc/
   
   Example3: burn in ASS subtitle from file which charcter code is Shift-JIS
   --vpp-subburn filename="subtitle.sjis.ass",charcode=sjis,shaping=complex
+  
+  Example4: burn in ASS subtitle after --vpp-ngx-truehdr, with colors made for the HDR output (BT.2020, PQ)
+  --vpp-ngx-truehdr --vpp-subburn filename="dialogue_pq.ass",after_truehdr=true,matrix=auto
   ```
 
 ### --vpp-libplacebo-shader [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...

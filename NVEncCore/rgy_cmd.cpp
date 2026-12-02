@@ -7478,7 +7478,7 @@ int parse_one_vpp_option(const TCHAR *option_name, const TCHAR *strInput[], int 
         }
         param_list.push_back(tstring(qstr, pstr - qstr));
 
-        const auto paramList = std::vector<std::string>{ "track", "filename", "charcode", "shaping", "scale", "transparency", "brightness", "contrast", "vid_ts_offset", "ts_offset", "fontsdir", "forced_subs_only" };
+        const auto paramList = std::vector<std::string>{ "track", "filename", "charcode", "shaping", "scale", "transparency", "brightness", "contrast", "vid_ts_offset", "ts_offset", "fontsdir", "forced_subs_only", "after_truehdr", "matrix" };
 
         for (const auto &param : param_list) {
             auto pos = param.find_first_of(_T("="));
@@ -7588,6 +7588,26 @@ int parse_one_vpp_option(const TCHAR *option_name, const TCHAR *strInput[], int 
                         subburn.forced_subs_only = b;
                     } else {
                         print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("after_truehdr")) {
+                    bool b = false;
+                    if (!cmd_string_to_bool(&b, param_val)) {
+                        subburn.afterTrueHDR = b;
+                    } else {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("matrix")) {
+                    int value = 0;
+                    if (get_list_value(list_colormatrix, param_val.c_str(), &value)) {
+                        subburn.matrix = (CspMatrix)value;
+                    } else {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val, list_colormatrix);
                         return 1;
                     }
                     continue;
@@ -15212,6 +15232,8 @@ tstring gen_cmd(const RGYParamVpp *param, const RGYParamVpp *defaultPrm, bool sa
                 ADD_FLOAT2(_T("ts_offset"), param->subburn[i], subburnDefault, ts_offset, 4);
                 ADD_PATH2(_T("fontsdir"), param->subburn[i], fontsdir.c_str());
                 ADD_BOOL2(_T("forced_subs_only"), param->subburn[i], subburnDefault, forced_subs_only);
+                ADD_BOOL2(_T("after_truehdr"), param->subburn[i], subburnDefault, afterTrueHDR);
+                ADD_LST2(_T("matrix"), param->subburn[i], subburnDefault, matrix, list_colormatrix);
             }
             if (!tmp.str().empty()) {
                 cmd << _T(" --vpp-subburn ") << tmp.str().substr(1);
@@ -17846,6 +17868,8 @@ tstring gen_cmd_help_vpp() {
     str += _T("      ts_offset=<float> Additional subtitle timestamp offset in seconds (default: 0.0)\n");
     str += _T("      fontsdir=<path> Directory containing subtitle fonts\n");
     str += _T("      forced_subs_only=<bool> Render only forced subtitles (default: false)\n");
+    str += _T("      after_truehdr=<bool> Burn after ngx-truehdr and an after_truehdr colorspace, at the final size, instead of before resize (default: false)\n");
+    str += _T("      matrix=<string> Matrix for the subtitle colors; auto: the one of the frames at that point (default: undef, BT.601)\n");
 #if ENABLE_LIBPLACEBO
     str += _T("\n  [resize] Resize and geometry\n   --vpp-libplacebo-shader [<param1>=<value>][,<param2>=<value>][...]\n     Apply a custom libplacebo shader.\n    params\n");
     str += _T("      shader=<path> Shader file path\n");

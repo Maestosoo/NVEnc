@@ -2016,6 +2016,7 @@ vpp过滤器的应用顺序是固定的，与命令行的顺序无关，将按�
 - [--vpp-padding](#--vpp-pad-intintintint)
 - [--vpp-overlay](#--vpp-overlay-param1value1param2value2)
 - [--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2)
+- [--vpp-subburn](#--vpp-subburn-param1value1param2value2) (`after_truehdr=true`)
 - [--vpp-fruc](#--vpp-fruc-param1value1param2value2)
 - [--vpp-anime4k-shader](#--vpp-anime4k-shader-param1value1param2value2)
 - [--vpp-onnx](#--vpp-onnx-param1value1param2value2)
@@ -3332,6 +3333,18 @@ npp dll可以在[这里](https://github.com/rigaya/NVEnc/releases/tag/8.01) (npp
 - forced_subs_only=&lt;bool&gt;  
   仅渲染压入强制字幕 (默认: off).
 
+- after_truehdr=&lt;bool&gt;  (默认: false)  
+  不在缩放之前，而在滤镜链的末尾附近（[--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2) 以及 after_truehdr=true 的 [--vpp-colorspace](#--vpp-colorspace-param1value1param2value2) 之后）压入字幕。
+  字幕绘制在缩放后的帧上，不受之前滤镜的影响（不会被 --vpp-ngx-truehdr 提亮）。
+
+- matrix=&lt;string&gt;  (默认: undef)  
+  将字幕颜色转换为YUV时使用的矩阵。
+  - undef ... BT.601, limited (与以前相同)
+  - auto ... 压入字幕位置处帧的矩阵和范围 (--vpp-ngx-truehdr 之后为 bt2020nc)
+  - bt709, smpte170m, bt470bg, smpte240m, fcc, bt2020nc
+
+文本字幕按压入位置处帧的尺寸渲染。
+
 ```
 例1: 将输入文件的第1字幕轨压入
 --vpp-subburn track=1
@@ -3339,6 +3352,8 @@ npp dll可以在[这里](https://github.com/rigaya/NVEnc/releases/tag/8.01) (npp
 --vpp-subburn filename="subtitle.sup"
 例3: 压入Shift-JIS编码的ass字幕文件
 --vpp-subburn filename="subtitle.sjis.ass",charcode=sjis,shaping=complex
+例4: 在 --vpp-ngx-truehdr 之后，压入颜色已转换为HDR输出 (BT.2020, PQ) 的ass字幕文件
+--vpp-ngx-truehdr --vpp-subburn filename="dialogue_pq.ass",after_truehdr=true,matrix=auto
 ```
 
 ### --vpp-libplacebo-shader [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...

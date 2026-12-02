@@ -3086,7 +3086,10 @@ std::vector<VppType> NVEncCore::CreateVppFilterOrder(const InEncodeVideoParam *i
     if (inputParam->vpp.rtgmc_shimmer_repair.enable) filterPipeline.push_back(VppType::CL_RTGMC_SHIMMER_REPAIR);
     if (inputParam->vpp.rtgmc_primitive.enable) filterPipeline.push_back(VppType::CL_RTGMC_PRIMITIVE);
     if (inputParam->vppnv.gaussMaskSize>0)    filterPipeline.push_back(VppType::NPP_GAUSS);
-    if (inputParam->vpp.subburn.size()>0)     filterPipeline.push_back(VppType::CL_SUBBURN);
+    // --vpp-subburn after_truehdr=true の字幕は、ngx-truehdrの後で焼きこむ (下記)
+    const bool subburnAfterTrueHDR = std::any_of(inputParam->vpp.subburn.begin(), inputParam->vpp.subburn.end(), [](const VppSubburn &s) { return s.afterTrueHDR; });
+    const bool subburnBeforeResize = std::any_of(inputParam->vpp.subburn.begin(), inputParam->vpp.subburn.end(), [](const VppSubburn &s) { return !s.afterTrueHDR; });
+    if (subburnBeforeResize)                  filterPipeline.push_back(VppType::CL_SUBBURN);
     if (inputParam->vpp.libplacebo_shader.size() > 0)  filterPipeline.push_back(VppType::CL_LIBPLACEBO_SHADER);
     if (resizeRequired != RGY_VPP_RESIZE_TYPE_NONE) filterPipeline.push_back(VppType::CL_RESIZE);
     if (inputParam->vpp.unsharp.enable)    filterPipeline.push_back(VppType::CL_UNSHARP);
@@ -3118,6 +3121,8 @@ std::vector<VppType> NVEncCore::CreateVppFilterOrder(const InEncodeVideoParam *i
     if (inputParam->vppnv.ngxTrueHDR.enable)     filterPipeline.push_back(VppType::NGX_TRUEHDR);
     // --vpp-colorspace after_truehdr=true: ngx-truehdrの出力(BT.2020/PQ)に色変換・3D LUTを適用する
     if (inputParam->vpp.colorspace.enable && inputParam->vpp.colorspace.afterTrueHDR) filterPipeline.push_back(VppType::CL_COLORSPACE);
+    // --vpp-subburn after_truehdr=true: 最終的なサイズ・色(ngx-truehdrとLUTの後)のフレームに字幕を焼きこむ
+    if (subburnAfterTrueHDR)                  filterPipeline.push_back(VppType::CL_SUBBURN_AFTER_TRUEHDR);
     if (inputParam->vpp.onnx.enable)       filterPipeline.push_back(VppType::CL_ONNX);
     if (inputParam->vpp.rife_ov.enable)    filterPipeline.push_back(VppType::CL_RIFE_OV);
     if (inputParam->vpp.anime4k.enable)     filterPipeline.push_back(VppType::CL_ANIME4K);
@@ -4627,8 +4632,12 @@ RGY_ERR NVEncCore::AddFilterCUDA(std::vector<std::unique_ptr<NVEncFilter>>& cufi
         return RGY_ERR_NONE;
     }
     //字幕焼きこみ
-    if (vppType == VppType::CL_SUBBURN) {
+    if (vppType == VppType::CL_SUBBURN || vppType == VppType::CL_SUBBURN_AFTER_TRUEHDR) {
         for (const auto& subburn : inputParam->vpp.subburn) {
+            // after_truehdr=true の字幕は CL_SUBBURN_AFTER_TRUEHDR の位置でのみ焼きこむ
+            if (subburn.afterTrueHDR != (vppType == VppType::CL_SUBBURN_AFTER_TRUEHDR)) {
+                continue;
+            }
             if (!subburn.enable)
         #if ENABLE_AVSW_READER
             if (subburn.filename.length() > 0
@@ -4639,6 +4648,7 @@ RGY_ERR NVEncCore::AddFilterCUDA(std::vector<std::unique_ptr<NVEncFilter>>& cufi
             unique_ptr<NVEncFilter> filter(new NVEncFilterSubburn());
             shared_ptr<NVEncFilterParamSubburn> param(new NVEncFilterParamSubburn());
             param->subburn = subburn;
+            param->vui = vuiInfo;
             if (m_timestampPassThrough) {
                 param->subburn.vid_ts_offset = false;
             }

@@ -238,6 +238,7 @@ enum class VppType : int {
     CL_RESIZE,
 
     CL_SUBBURN,
+    CL_SUBBURN_AFTER_TRUEHDR, // --vpp-subburn after_truehdr=true (ngx-truehdrの後で焼きこむ)
 
     CL_UNSHARP,
     CL_CHROMASHIFT,
@@ -3138,6 +3139,8 @@ struct VppSubburn {
     double ts_offset;
     bool vid_ts_offset;
     bool forced_subs_only;
+    bool afterTrueHDR;  // 縮小拡大の前ではなく、ngx-truehdr (と after_truehdr の colorspace) の後で焼きこむ
+    CspMatrix matrix;   // 字幕の色をYUVにする行列 (undef: 従来通りBT.601, auto: その位置のフレームのVUIに従う)
 
     VppSubburn();
     bool operator==(const VppSubburn &x) const;

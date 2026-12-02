@@ -132,6 +132,7 @@ static const auto VPPTYPE_TO_STR = make_array<std::pair<VppType, tstring>>(
     std::make_pair(VppType::CL_VINVERSE,             _T("vinverse")),
     std::make_pair(VppType::CL_MSMOOTH,              _T("msmooth")),
     std::make_pair(VppType::CL_SUBBURN,              _T("subburn")),
+    std::make_pair(VppType::CL_SUBBURN_AFTER_TRUEHDR, _T("subburn-after-truehdr")),
     std::make_pair(VppType::CL_LIBPLACEBO_SHADER,    _T("libplacebo-shader")),
     std::make_pair(VppType::CL_RESIZE,               _T("resize")),
     std::make_pair(VppType::CL_UNSHARP,              _T("unsharp")),
@@ -2987,7 +2988,9 @@ VppSubburn::VppSubburn() :
     contrast(FILTER_DEFAULT_TWEAK_CONTRAST),
     ts_offset(0.0),
     vid_ts_offset(true),
-    forced_subs_only(false) {
+    forced_subs_only(false),
+    afterTrueHDR(false),
+    matrix(RGY_MATRIX_UNSPECIFIED) {
 }
 
 bool VppSubburn::operator==(const VppSubburn &x) const {
@@ -3003,7 +3006,9 @@ bool VppSubburn::operator==(const VppSubburn &x) const {
         && contrast == x.contrast
         && ts_offset == x.ts_offset
         && vid_ts_offset == x.vid_ts_offset
-        && forced_subs_only == x.forced_subs_only;
+        && forced_subs_only == x.forced_subs_only
+        && afterTrueHDR == x.afterTrueHDR
+        && matrix == x.matrix;
 }
 bool VppSubburn::operator!=(const VppSubburn &x) const {
     return !(*this == x);
@@ -3032,6 +3037,12 @@ tstring VppSubburn::print() const {
     }
     if (forced_subs_only) {
         str += _T(", forced_subs_only");
+    }
+    if (matrix != RGY_MATRIX_UNSPECIFIED) {
+        str += strsprintf(_T(", matrix %s"), get_cx_desc(list_colormatrix, matrix));
+    }
+    if (afterTrueHDR) {
+        str += _T(", after truehdr");
     }
     return str;
 }

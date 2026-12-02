@@ -1956,6 +1956,7 @@ vppフィルタの適用順は固定で、コマンドラインの順序によ�
 - [--vpp-padding](#--vpp-pad-intintintint)
 - [--vpp-overlay](#--vpp-overlay-param1value1param2value2)
 - [--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2)
+- [--vpp-subburn](#--vpp-subburn-param1value1param2value2) (`after_truehdr=true`)
 - [--vpp-fruc](#--vpp-fruc-param1value1param2value2)
 - [--vpp-anime4k-shader](#--vpp-anime4k-shader-param1value1param2value2)
 - [--vpp-onnx](#--vpp-onnx-param1value1param2value2)
@@ -3305,6 +3306,18 @@ nppc64_11.dll, nppif64_11.dll, nppig64_11.dllをNVEncC64と同じフォルダに
   - forced_subs_only=&lt;bool&gt;  
     forced flagのついた字幕のみを焼きこむ。 (デフォルト=off)
   
+  - after_truehdr=&lt;bool&gt;  (デフォルト=false)  
+    字幕をリサイズの前ではなく、フィルタの最後のほう ([--vpp-ngx-truehdr](#--vpp-ngx-truehdr-param1value1param2value2) と、after_truehdr=true の [--vpp-colorspace](#--vpp-colorspace-param1value1param2value2) の後) で焼きこむ。
+    字幕はリサイズ後のフレームに描画され、それより前のフィルタの影響を受けない (--vpp-ngx-truehdrで明るくならない)。
+  
+  - matrix=&lt;string&gt;  (デフォルト=undef)  
+    字幕の色をYUVに変換する際の行列。
+    - undef ... BT.601, limited (従来通り)
+    - auto ... 字幕を焼きこむ位置のフレームの行列とレンジ (--vpp-ngx-truehdrの後ではbt2020nc)
+    - bt709, smpte170m, bt470bg, smpte240m, fcc, bt2020nc
+  
+  テキスト字幕は、焼きこむ位置のフレームのサイズで描画する。
+  
 - 使用例
   ```
   例1: 入力ファイルの字幕トラックを焼きこみ
@@ -3315,6 +3328,9 @@ nppc64_11.dll, nppif64_11.dll, nppig64_11.dllをNVEncC64と同じフォルダに
   
   例3: Shift-JISな文字コードのassファイルの焼きこみ
   --vpp-subburn filename="subtitle.sjis.ass",charcode=sjis,shaping=complex
+  
+  例4: --vpp-ngx-truehdrの後に、HDR出力 (BT.2020, PQ) 向けの色にしたassファイルを焼きこみ
+  --vpp-ngx-truehdr --vpp-subburn filename="dialogue_pq.ass",after_truehdr=true,matrix=auto
   ```
 
 ### --vpp-libplacebo-shader [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
