@@ -7604,10 +7604,10 @@ int parse_one_vpp_option(const TCHAR *option_name, const TCHAR *strInput[], int 
                 }
                 if (param_arg == _T("matrix")) {
                     int value = 0;
-                    if (get_list_value(list_colormatrix, param_val.c_str(), &value)) {
+                    if (get_list_value(list_vpp_subburn_matrix, param_val.c_str(), &value)) {
                         subburn.matrix = (CspMatrix)value;
                     } else {
-                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val, list_colormatrix);
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val, list_vpp_subburn_matrix);
                         return 1;
                     }
                     continue;
@@ -15233,7 +15233,7 @@ tstring gen_cmd(const RGYParamVpp *param, const RGYParamVpp *defaultPrm, bool sa
                 ADD_PATH2(_T("fontsdir"), param->subburn[i], fontsdir.c_str());
                 ADD_BOOL2(_T("forced_subs_only"), param->subburn[i], subburnDefault, forced_subs_only);
                 ADD_BOOL2(_T("after_truehdr"), param->subburn[i], subburnDefault, afterTrueHDR);
-                ADD_LST2(_T("matrix"), param->subburn[i], subburnDefault, matrix, list_colormatrix);
+                ADD_LST2(_T("matrix"), param->subburn[i], subburnDefault, matrix, list_vpp_subburn_matrix);
             }
             if (!tmp.str().empty()) {
                 cmd << _T(" --vpp-subburn ") << tmp.str().substr(1);
@@ -17869,7 +17869,8 @@ tstring gen_cmd_help_vpp() {
     str += _T("      fontsdir=<path> Directory containing subtitle fonts\n");
     str += _T("      forced_subs_only=<bool> Render only forced subtitles (default: false)\n");
     str += _T("      after_truehdr=<bool> Burn after ngx-truehdr and an after_truehdr colorspace, at the final size, instead of before resize (default: false)\n");
-    str += _T("      matrix=<string> Matrix for the subtitle colors; auto: the one of the frames at that point (default: undef, BT.601)\n");
+    str += _T("      matrix=<string> Matrix for the subtitle colors; undef keeps BT.601, auto follows the frames (default: undef)\n");
+    str += rgy_cmd_help_values(list_vpp_subburn_matrix);
 #if ENABLE_LIBPLACEBO
     str += _T("\n  [resize] Resize and geometry\n   --vpp-libplacebo-shader [<param1>=<value>][,<param2>=<value>][...]\n     Apply a custom libplacebo shader.\n    params\n");
     str += _T("      shader=<path> Shader file path\n");

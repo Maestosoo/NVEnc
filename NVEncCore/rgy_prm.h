@@ -1465,6 +1465,19 @@ const CX_DESC list_vpp_mirroring[] = {
     { NULL, 0 }
 };
 
+// --vpp-subburn matrix= (字幕の色をYUVにする行列)
+const CX_DESC list_vpp_subburn_matrix[] = {
+    { _T("undef"),     RGY_MATRIX_UNSPECIFIED },
+    { _T("auto"),      RGY_MATRIX_AUTO },
+    { _T("bt709"),     RGY_MATRIX_BT709 },
+    { _T("smpte170m"), RGY_MATRIX_ST170_M },
+    { _T("bt470bg"),   RGY_MATRIX_BT470_BG },
+    { _T("smpte240m"), RGY_MATRIX_ST240_M },
+    { _T("fcc"),       RGY_MATRIX_FCC },
+    { _T("bt2020nc"),  RGY_MATRIX_BT2020_NCL },
+    { NULL, 0 }
+};
+
 const CX_DESC list_vpp_ass_shaping[] = {
     { _T("simple"),  0 },
     { _T("complex"), 1 },

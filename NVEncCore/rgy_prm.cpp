@@ -3039,7 +3039,7 @@ tstring VppSubburn::print() const {
         str += _T(", forced_subs_only");
     }
     if (matrix != RGY_MATRIX_UNSPECIFIED) {
-        str += strsprintf(_T(", matrix %s"), get_cx_desc(list_colormatrix, matrix));
+        str += strsprintf(_T(", matrix %s"), get_cx_desc(list_vpp_subburn_matrix, matrix));
     }
     if (afterTrueHDR) {
         str += _T(", after truehdr");
