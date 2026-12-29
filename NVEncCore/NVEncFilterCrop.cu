@@ -515,6 +515,39 @@ __global__ void kernel_crop_y(uint8_t *__restrict__ pDst, const int dstPitch, co
     }
 }
 
+//フィルタの16bitの結果をP010としてエンコーダに渡すと、エンコーダは上位10bitしか使用しないため切り捨てになり、
+//輝度・色差とも平均で10bitの約0.5だけ低くなる (わずかに暗く、緑寄りになる)。そのため、ここで10bitに丸めておく
+__device__ __inline__ uint16_t round_to_p010(const int x) {
+    const int rounded = x + 32;
+    return (uint16_t)((rounded < 65535 ? rounded : 65535) & 0xFFC0);
+}
+
+//in,outともに16bitのときのみ丸める (YV12_16, YUV444_16 -> P010 で使用される)
+template<typename TypeOut, int out_bit_depth, int in_bit_depth>
+__device__ __inline__ TypeOut round_to_p010_if16(const int x) {
+    return (out_bit_depth == 16 && in_bit_depth == 16) ? (TypeOut)round_to_p010(x) : (TypeOut)x;
+}
+
+__global__ void kernel_crop_y_to_p010(uint8_t *__restrict__ pDst, const int dstPitch, const int dstWidth, const int dstHeight,
+    const uint8_t *__restrict__ pSrc, const int srcPitch, const int offsetX, const int offsetY) {
+    const int x = blockIdx.x * blockDim.x + threadIdx.x;
+    const int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x < dstWidth && y < dstHeight) {
+        const uint16_t *ptr_src = (const uint16_t *)(pSrc + (y + offsetY) * srcPitch + (x + offsetX) * sizeof(uint16_t));
+        uint16_t *ptr_dst = (uint16_t *)(pDst + y * dstPitch + x * sizeof(uint16_t));
+        ptr_dst[0] = round_to_p010(ptr_src[0]);
+    }
+}
+
+static RGY_ERR crop_y_to_p010(RGYFrameInfo *pOutputFrame, const RGYFrameInfo *pInputFrame, const sInputCrop *pCrop, cudaStream_t stream) {
+    dim3 blockSize(64, 4);
+    dim3 gridSize(divCeil(pOutputFrame->width, blockSize.x), divCeil(pOutputFrame->height, blockSize.y));
+    kernel_crop_y_to_p010<<<gridSize, blockSize, 0, stream>>>(
+        (uint8_t *)pOutputFrame->ptr[0], pOutputFrame->pitch[0], pOutputFrame->width, pOutputFrame->height,
+        (const uint8_t *)pInputFrame->ptr[0], pInputFrame->pitch[0], pCrop->e.left, pCrop->e.up);
+    return err_to_rgy(cudaGetLastError());
+}
+
 template<typename TypeOut, int out_bit_depth, typename TypeIn, int in_bit_depth>
 void crop_y(RGYFrameInfo *pOutputFrame, const RGYFrameInfo *pInputFrame, const sInputCrop *pCrop, cudaStream_t stream) {
     dim3 blockSize(64, 4);
@@ -902,8 +935,8 @@ __global__ void kernel_crop_uv_yv12_nv12(uint8_t *__restrict__ pDst, const int d
         const TypeIn *ptr_src_u = (const TypeIn *)(pSrcU + isrc);
         const TypeIn *ptr_src_v = (const TypeIn *)(pSrcV + isrc);
         TypeOut *ptr_dst = (TypeOut *)(pDst + idst);
-        ptr_dst[0] = (TypeOut)BIT_DEPTH_CONV(ptr_src_u[0]);
-        ptr_dst[1] = (TypeOut)BIT_DEPTH_CONV(ptr_src_v[0]);
+        ptr_dst[0] = round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV(ptr_src_u[0]));
+        ptr_dst[1] = round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV(ptr_src_v[0]));
     }
 }
 
@@ -1050,7 +1083,10 @@ __global__ void kernel_crop_uv_yuv444_nv12_p(uint8_t *__restrict__ pDstC, const 
         const TypeIn src_v1 = *(const TypeIn *)(pSrcV + isrc + srcPitch);
 
         struct TypeOut2 { TypeOut a, b; };
-        TypeOut2 dst = { (TypeOut)BIT_DEPTH_CONV_AVG(src_u0, src_u1), (TypeOut)BIT_DEPTH_CONV_AVG(src_v0, src_v1) };
+        TypeOut2 dst = {
+            round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV_AVG(src_u0, src_u1)),
+            round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV_AVG(src_v0, src_v1))
+        };
         *(TypeOut2 *)(pDstC + idst) = dst;
     }
 }
@@ -1074,8 +1110,14 @@ __global__ void kernel_crop_uv_yuv444_nv12_i(uint8_t *__restrict__ pDstC, const 
         const TypeIn src_v3 = *(const TypeIn *)(pSrcV + isrc + srcPitch * 3);
 
         struct TypeOut2 { TypeOut a, b; };
-        TypeOut2 dst0 = { (TypeOut)BIT_DEPTH_CONV_3x1_AVG(src_u0, src_u2), (TypeOut)BIT_DEPTH_CONV_3x1_AVG(src_v0, src_v2) };
-        TypeOut2 dst1 = { (TypeOut)BIT_DEPTH_CONV_3x1_AVG(src_u3, src_u1), (TypeOut)BIT_DEPTH_CONV_3x1_AVG(src_v3, src_v1) };
+        TypeOut2 dst0 = {
+            round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV_3x1_AVG(src_u0, src_u2)),
+            round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV_3x1_AVG(src_v0, src_v2))
+        };
+        TypeOut2 dst1 = {
+            round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV_3x1_AVG(src_u3, src_u1)),
+            round_to_p010_if16<TypeOut, out_bit_depth, in_bit_depth>(BIT_DEPTH_CONV_3x1_AVG(src_v3, src_v1))
+        };
 
         *(TypeOut2 *)(pDstC + idst +        0) = dst0;
         *(TypeOut2 *)(pDstC + idst + dstPitch) = dst1;
@@ -2774,7 +2816,15 @@ RGY_ERR NVEncFilterCspCrop::convertCspFromYV12(RGYFrameInfo *pOutputFrame, const
     }
 
     //Y
-    if (RGY_CSP_BIT_DEPTH[pInputFrame->csp] == RGY_CSP_BIT_DEPTH[pOutputFrame->csp]) {
+    if (pOutputFrame->csp == RGY_CSP_P010 && RGY_CSP_BIT_DEPTH[pInputFrame->csp] == 16) {
+        auto sts = crop_y_to_p010(pOutputFrame, pInputFrame, &pCropParam->crop, stream);
+        if (sts != RGY_ERR_NONE) {
+            AddMessage(RGY_LOG_ERROR, _T("error at crop_y_to_p010 (%s -> %s): %s.\n"),
+                RGY_CSP_NAMES[pInputFrame->csp], RGY_CSP_NAMES[pOutputFrame->csp], get_err_mes(sts));
+            return sts;
+        }
+        CUDA_DEBUG_SYNC_ERR;
+    } else if (RGY_CSP_BIT_DEPTH[pInputFrame->csp] == RGY_CSP_BIT_DEPTH[pOutputFrame->csp]) {
         auto sts = copyPlaneAsyncWithCrop(pOutputFrame, pInputFrame, &pCropParam->crop, stream);
         if (sts != RGY_ERR_NONE) {
             AddMessage(RGY_LOG_ERROR, _T("error at cudaMemcpy2DAsync (convertCspFromYV12(%s -> %s)): %s.\n"),
@@ -3036,7 +3086,15 @@ RGY_ERR NVEncFilterCspCrop::convertCspFromYUV444(RGYFrameInfo *pOutputFrame, con
         return RGY_ERR_NONE;
     }
     //Y
-    if (RGY_CSP_BIT_DEPTH[pInputFrame->csp] == RGY_CSP_BIT_DEPTH[pOutputFrame->csp]) {
+    if (pOutputFrame->csp == RGY_CSP_P010 && RGY_CSP_BIT_DEPTH[pInputFrame->csp] == 16) {
+        auto sts = crop_y_to_p010(pOutputFrame, pInputFrame, &pCropParam->crop, stream);
+        if (sts != RGY_ERR_NONE) {
+            AddMessage(RGY_LOG_ERROR, _T("error at crop_y_to_p010 (%s -> %s): %s.\n"),
+                RGY_CSP_NAMES[pInputFrame->csp], RGY_CSP_NAMES[pOutputFrame->csp], get_err_mes(sts));
+            return sts;
+        }
+        CUDA_DEBUG_SYNC_ERR;
+    } else if (RGY_CSP_BIT_DEPTH[pInputFrame->csp] == RGY_CSP_BIT_DEPTH[pOutputFrame->csp]) {
         auto sts = copyPlaneAsyncWithCrop(pOutputFrame, pInputFrame, &pCropParam->crop, stream);
         if (sts != RGY_ERR_NONE) {
             AddMessage(RGY_LOG_ERROR, _T("error at cudaMemcpy2DAsync (convertCspFromYUV444(%s -> %s)): %s.\n"),

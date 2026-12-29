@@ -202,7 +202,7 @@ __global__ void kernel_warp(
 
         float val = tex2D<float>(texSrc, imgx + 0.5f + h, imgy + 0.5f + v);
 
-        *(Type *)pDst = (Type)(clamp(val, 0.0f, 1.0f - RGY_FLT_EPS) * ((1 << bit_depth)-1));
+        *(Type *)pDst = (Type)(clamp(val, 0.0f, 1.0f - RGY_FLT_EPS) * ((1 << bit_depth)-1) + 0.5f);
     }
 }
 
