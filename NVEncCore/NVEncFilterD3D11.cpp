@@ -108,6 +108,23 @@ RGY_ERR CUDADX11Texture::unmap() {
     return sts;
 }
 
+RGY_ERR CUDADX11Texture::map(const std::vector<std::unique_ptr<CUDADX11Texture>>& textures, cudaStream_t stream) {
+    std::vector<cudaGraphicsResource *> resources;
+    for (const auto& tex : textures) {
+        resources.push_back(tex->m_cudaResource);
+    }
+    return (resources.size() > 0) ? err_to_rgy(cudaGraphicsMapResources((int)resources.size(), resources.data(), stream)) : RGY_ERR_NONE;
+}
+
+RGY_ERR CUDADX11Texture::unmap(const std::vector<std::unique_ptr<CUDADX11Texture>>& textures, cudaStream_t stream) {
+    std::vector<cudaGraphicsResource *> resources;
+    for (const auto& tex : textures) {
+        resources.push_back(tex->m_cudaResource);
+        tex->m_cuArray = nullptr;
+    }
+    return (resources.size() > 0) ? err_to_rgy(cudaGraphicsUnmapResources((int)resources.size(), resources.data(), stream)) : RGY_ERR_NONE;
+}
+
 cudaArray *CUDADX11Texture::getMappedArray() {
     if (m_cuArray == nullptr) {
         cudaGraphicsSubResourceGetMappedArray(&m_cuArray, m_cudaResource, 0, 0);

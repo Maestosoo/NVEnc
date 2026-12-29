@@ -511,8 +511,15 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
             return RGY_ERR_NULL_PTR;
         }
 #if ENABLE_D3D11
-        //mapで同期がかかる
-        m_textIn[iplane]->map();
+        pl_tex_planes_in.push_back(std::move(pl_tex_in));
+    }
+    //mapで同期がかかるので、全planeを1回でmapする
+    sts = CUDAInteropTexture::map(m_textIn, stream);
+    if (sts != RGY_ERR_NONE) {
+        AddMessage(RGY_LOG_ERROR, _T("Failed to map input textures: %s.\n"), get_err_mes(sts));
+        return sts;
+    }
+    for (int iplane = 0; iplane < RGY_CSP_PLANES[txtFrameBufIn->csp]; iplane++) {
 #elif ENABLE_VULKAN
         // pl_vulkan_wrap したものはhold状態なので、再度holdする必要はない
 #endif
@@ -529,9 +536,7 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
                 return sts;
             }
         }
-#if ENABLE_D3D11
-        m_textIn[iplane]->unmap();
-#elif ENABLE_VULKAN
+#if ENABLE_VULKAN && !ENABLE_D3D11
         // semaphoreがsignal状態になったら、texのhold状態を解除して、vulkan(libplacebo)の処理を始める
         pl_vulkan_release_params release_params = { 0 };
         release_params.tex = pl_tex_in.get();
@@ -541,9 +546,16 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
         // streamの処理(cudaMemcpy2DToArrayAsync)が終わったら、semaphoreをsignal状態にする
         // これにより、vulkan(libplacebo)の処理が始められる
         m_semInVKStart[iplane]->signal(stream);
-#endif
         pl_tex_planes_in.push_back(std::move(pl_tex_in));
+#endif
     }
+#if ENABLE_D3D11
+    sts = CUDAInteropTexture::unmap(m_textIn, stream);
+    if (sts != RGY_ERR_NONE) {
+        AddMessage(RGY_LOG_ERROR, _T("Failed to unmap input textures: %s.\n"), get_err_mes(sts));
+        return sts;
+    }
+#endif
 
     if (!ppOutputFrames[0]) {
         ppOutputFrames[0] = &m_frameBuf[0]->frame;
@@ -609,11 +621,16 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
         AddMessage(RGY_LOG_ERROR, _T("unsupported csp, txtFrameBufOut and m_textOut plane count mismatch.\n"));
         return RGY_ERR_UNSUPPORTED;
     }
-    for (int iplane = 0; iplane < RGY_CSP_PLANES[txtFrameBufOut->csp]; iplane++) {
 #if ENABLE_D3D11
-        //mapで同期がかかる
-        m_textOut[iplane]->map();
-#elif ENABLE_VULKAN
+    //mapで同期がかかるので、全planeを1回でmapする
+    sts = CUDAInteropTexture::map(m_textOut, stream);
+    if (sts != RGY_ERR_NONE) {
+        AddMessage(RGY_LOG_ERROR, _T("Failed to map output textures: %s.\n"), get_err_mes(sts));
+        return sts;
+    }
+#endif
+    for (int iplane = 0; iplane < RGY_CSP_PLANES[txtFrameBufOut->csp]; iplane++) {
+#if ENABLE_VULKAN && !ENABLE_D3D11
         // semaphoreがsignal状態になるまで、streamがvulkan関連の動作終了を待つ
         m_semOutVKWait[iplane]->wait(stream);
         // vulkan関連の処理が終わったら、semaphoreをsignal状態にする
@@ -639,9 +656,7 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
                 return sts;
             }
         }
-#if ENABLE_D3D11
-        m_textOut[iplane]->unmap();
-#elif ENABLE_VULKAN
+#if ENABLE_VULKAN && !ENABLE_D3D11
         // semaphoreがsignal状態になったら、texのhold状態を解除して、vulkan(libplacebo)の処理を始める
         pl_vulkan_release_params release_params = { 0 };
         release_params.tex = pl_tex_planes_out[iplane].get();
@@ -652,6 +667,13 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
         m_semOutVKStart[iplane]->signal(stream);
 #endif
     }
+#if ENABLE_D3D11
+    sts = CUDAInteropTexture::unmap(m_textOut, stream);
+    if (sts != RGY_ERR_NONE) {
+        AddMessage(RGY_LOG_ERROR, _T("Failed to unmap output textures: %s.\n"), get_err_mes(sts));
+        return sts;
+    }
+#endif
     pl_tex_planes_out.clear();
 #else // for debug
     // cudaMemcpy2DAsyncでngxFrameBufInからm_ngxFrameBufOutにコピーする

@@ -30,6 +30,8 @@
 #define __NVENC_FILTER_D3D11_H__
 
 #include <array>
+#include <memory>
+#include <vector>
 #include "rgy_version.h"
 #include "convert_csp.h"
 
@@ -48,6 +50,10 @@ public:
     RGY_ERR registerTexture();
     RGY_ERR map();
     RGY_ERR unmap();
+    //複数のtextureを1回の呼び出しでmap/unmapする (map/unmapはCUDAとD3D11の同期を伴うため、textureごとに行うより速い)
+    //streamの処理は、map前のD3D11の処理が終わってから始まり、unmap後のD3D11の処理は、streamの処理が終わってから始まる
+    static RGY_ERR map(const std::vector<std::unique_ptr<CUDADX11Texture>>& textures, cudaStream_t stream);
+    static RGY_ERR unmap(const std::vector<std::unique_ptr<CUDADX11Texture>>& textures, cudaStream_t stream);
     cudaArray *getMappedArray();
     RGY_ERR unregisterTexture();
 
