@@ -2971,11 +2971,56 @@ RGY_ERR NVEncFilterCspCrop::convertCspFromNV16(RGYFrameInfo *pOutputFrame, const
     return RGY_ERR_NONE;
 }
 
+template<typename TypeOut, int out_bit_depth, typename TypeIn, int in_bit_depth>
+__global__ void kernel_crop_vuya_yuv444(uint8_t *__restrict__ pDstY, const int dstPitchY, uint8_t *__restrict__ pDstU, const int dstPitchU, uint8_t *__restrict__ pDstV, const int dstPitchV,
+    const int dstWidth, const int dstHeight, const uint8_t *__restrict__ pSrc, const int srcPitch, const int offsetX, const int offsetY) {
+    const int x = blockIdx.x * blockDim.x + threadIdx.x;
+    const int y = blockIdx.y * blockDim.y + threadIdx.y;
+    struct __align__(sizeof(TypeIn) * 4) TypeIn4 {
+        TypeIn v, u, y, a;
+    };
+    if (x < dstWidth && y < dstHeight) {
+        const TypeIn4 src = *(const TypeIn4 *)(pSrc + (y + offsetY) * srcPitch + (x + offsetX) * 4 * sizeof(TypeIn));
+        *(TypeOut *)(pDstY + y * dstPitchY + x * sizeof(TypeOut)) = conv_data_type<TypeOut, out_bit_depth, TypeIn, in_bit_depth, 0>(src.y);
+        *(TypeOut *)(pDstU + y * dstPitchU + x * sizeof(TypeOut)) = conv_data_type<TypeOut, out_bit_depth, TypeIn, in_bit_depth, 0>(src.u);
+        *(TypeOut *)(pDstV + y * dstPitchV + x * sizeof(TypeOut)) = conv_data_type<TypeOut, out_bit_depth, TypeIn, in_bit_depth, 0>(src.v);
+    }
+}
+
+template<typename TypeOut, int out_bit_depth, typename TypeIn, int in_bit_depth>
+void crop_vuya_yuv444(RGYFrameInfo *pOutputFrame, const RGYFrameInfo *pInputFrame, const sInputCrop *pCrop, cudaStream_t stream) {
+    auto planeOutputY = getPlane(pOutputFrame, RGY_PLANE_Y);
+    auto planeOutputU = getPlane(pOutputFrame, RGY_PLANE_U);
+    auto planeOutputV = getPlane(pOutputFrame, RGY_PLANE_V);
+    dim3 blockSize(32, 4);
+    dim3 gridSize(divCeil(pOutputFrame->width, blockSize.x), divCeil(pOutputFrame->height, blockSize.y));
+    kernel_crop_vuya_yuv444<TypeOut, out_bit_depth, TypeIn, in_bit_depth><<<gridSize, blockSize, 0, stream>>>(
+        planeOutputY.ptr[0], planeOutputY.pitch[0], planeOutputU.ptr[0], planeOutputU.pitch[0], planeOutputV.ptr[0], planeOutputV.pitch[0],
+        pOutputFrame->width, pOutputFrame->height,
+        pInputFrame->ptr[0], pInputFrame->pitch[0], pCrop->e.left, pCrop->e.up);
+}
+
 RGY_ERR NVEncFilterCspCrop::convertCspFromYUV444(RGYFrameInfo *pOutputFrame, const RGYFrameInfo *pInputFrame, cudaStream_t stream) {
     auto pCropParam = std::dynamic_pointer_cast<NVEncFilterParamCrop>(m_param);
     if (!pCropParam) {
         AddMessage(RGY_LOG_ERROR, _T("Invalid parameter type.\n"));
         return RGY_ERR_INVALID_PARAM;
+    }
+    if (pInputFrame->csp == RGY_CSP_VUYA_16) {
+        // 全成分が1つのplaneに入っているので、以下のplaneごとの処理はできない
+        if (pOutputFrame->csp != RGY_CSP_YUV444_16) {
+            AddMessage(RGY_LOG_ERROR, _T("unsupported csp conversion: %s -> %s.\n"), RGY_CSP_NAMES[pInputFrame->csp], RGY_CSP_NAMES[pOutputFrame->csp]);
+            return RGY_ERR_UNSUPPORTED;
+        }
+        crop_vuya_yuv444<uint16_t, 16, uint16_t, 16>(pOutputFrame, pInputFrame, &pCropParam->crop, stream);
+        auto sts = err_to_rgy(cudaGetLastError());
+        if (sts != RGY_ERR_NONE) {
+            AddMessage(RGY_LOG_ERROR, _T("error at crop_vuya_yuv444 (%s -> %s): %s.\n"),
+                RGY_CSP_NAMES[pInputFrame->csp], RGY_CSP_NAMES[pOutputFrame->csp], get_err_mes(sts));
+            return sts;
+        }
+        CUDA_DEBUG_SYNC_ERR;
+        return RGY_ERR_NONE;
     }
     if (pInputFrame->csp == RGY_CSP_YUV444_F32 && pOutputFrame->csp != RGY_CSP_YUV444_F32) {
         RGY_ERR err = RGY_ERR_UNSUPPORTED;

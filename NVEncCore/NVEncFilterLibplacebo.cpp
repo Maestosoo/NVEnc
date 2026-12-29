@@ -219,9 +219,9 @@ RGY_ERR NVEncFilterLibplacebo::init(shared_ptr<NVEncFilterParam> pParam, shared_
     }
 
     m_textCspIn = getTextureCsp(pParam->frameIn.csp);
-    m_textCspOut = getTextureCsp(pParam->frameOut.csp);
+    m_textCspOut = getTextureCspOut(pParam->frameOut.csp);
     m_dataformatIn = getTextureDataFormat(pParam->frameIn.csp);
-    m_dataformatOut = getTextureDataFormat(pParam->frameOut.csp);
+    m_dataformatOut = getTextureDataFormat(m_textCspOut);
 
     sts = initCommon(pParam);
     if (sts != RGY_ERR_NONE) {
@@ -274,7 +274,7 @@ RGY_ERR NVEncFilterLibplacebo::initCommon(shared_ptr<NVEncFilterParam> pParam) {
         textInFrameInfo = m_srcCrop->GetFilterParam()->frameOut;
     }
     const int numPlanes = RGY_CSP_PLANES[textInFrameInfo.csp];
-    pParam->frameOut.csp = m_textCspOut;
+    pParam->frameOut.csp = (m_textCspOut == RGY_CSP_VUYA_16) ? RGY_CSP_YUV444_16 : m_textCspOut;
     if (numPlanes != RGY_CSP_PLANES[pParam->frameOut.csp]) {
         AddMessage(RGY_LOG_ERROR, _T("unsupported csp, int out plane count does not match.\n"));
         return RGY_ERR_UNSUPPORTED;
@@ -324,7 +324,8 @@ RGY_ERR NVEncFilterLibplacebo::initCommon(shared_ptr<NVEncFilterParam> pParam) {
 #endif
         }
     }
-    bool textOutReset = (int)m_textOut.size() != numPlanes;
+    const int numTextOut = RGY_CSP_PLANES[m_textCspOut]; // 全成分を1つのtextureで受け取る場合は1
+    bool textOutReset = (int)m_textOut.size() != numTextOut;
     if (!textOutReset) {
         for (auto &txt : m_textOut) {
             if (txt->width() != pParam->frameOut.width
@@ -336,7 +337,7 @@ RGY_ERR NVEncFilterLibplacebo::initCommon(shared_ptr<NVEncFilterParam> pParam) {
     }
     if (textOutReset) {
         m_textOut.clear();
-        for (int iplane = 0; iplane < numPlanes; iplane++) {
+        for (int iplane = 0; iplane < numTextOut; iplane++) {
             const auto planeOut = getPlane(&pParam->frameOut, (RGY_PLANE)iplane);
 
             auto txt = std::make_unique<CUDAInteropTexture>();
@@ -564,7 +565,7 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
 
     // フィルタを適用
     std::vector<std::unique_ptr<std::remove_pointer<pl_tex>::type, RGYLibplaceboTexDeleter>> pl_tex_planes_out;
-    for (int iplane = 0; iplane < (int)m_textIn.size(); iplane++) {
+    for (int iplane = 0; iplane < (int)m_textOut.size(); iplane++) {
         pl_tex_wrap_params tex_wrap_out = { 0 };
 #if ENABLE_D3D11
         tex_wrap_out.tex = m_textOut[iplane]->texture();
@@ -603,9 +604,11 @@ RGY_ERR NVEncFilterLibplacebo::run_filter(const RGYFrameInfo *pInputFrame, RGYFr
         }
     }
     if (m_procByFrame) {
-        pl_tex texOut[RGY_MAX_PLANES], texIn[RGY_MAX_PLANES];
-        for (int iplane = 0; iplane < (int)m_textIn.size(); iplane++) {
+        pl_tex texOut[RGY_MAX_PLANES] = { nullptr }, texIn[RGY_MAX_PLANES] = { nullptr };
+        for (int iplane = 0; iplane < (int)pl_tex_planes_out.size(); iplane++) {
             texOut[iplane] = pl_tex_planes_out[iplane].get();
+        }
+        for (int iplane = 0; iplane < (int)pl_tex_planes_in.size(); iplane++) {
             texIn[iplane] = pl_tex_planes_in[iplane].get();
         }
         sts = procFrame(texOut, ppOutputFrames[0], texIn, txtFrameBufIn);
@@ -1826,11 +1829,20 @@ RGY_CSP NVEncFilterLibplaceboShader::getTextureCsp(const RGY_CSP csp) {
     return RGY_CSP_YUV444_16;
 }
 
+RGY_CSP NVEncFilterLibplaceboShader::getTextureCspOut(const RGY_CSP csp) {
+    // YUV444は、planeごとではなく、1つのtextureにまとめて受け取る
+    // planeごとのtextureに出力させると、libplaceboは途中で全成分を半精度浮動小数点のtextureに書き出してから分ける。
+    // その精度は0.5以上の値では10bitの0.5段階しかないため、グレー(0.5)付近の値となる色差が粗くなり、
+    // なだらかな陰影に色の段差ができてしまう。1つのtextureへは直接16bitで書き込まれるので、これを避けられる
+    const auto textCsp = getTextureCsp(csp);
+    return (textCsp == RGY_CSP_YUV444_16) ? RGY_CSP_VUYA_16 : textCsp;
+}
+
 CUDAInteropDataFormat NVEncFilterLibplaceboShader::getTextureDataFormat([[maybe_unused]] const RGY_CSP csp) {
 #if ENABLE_D3D11
-    return DXGI_FORMAT_R16_UNORM;
+    return (csp == RGY_CSP_VUYA_16) ? DXGI_FORMAT_R16G16B16A16_UNORM : DXGI_FORMAT_R16_UNORM;
 #elif ENABLE_VULKAN
-    return VK_FORMAT_R16_UNORM;
+    return (csp == RGY_CSP_VUYA_16) ? VK_FORMAT_R16G16B16A16_UNORM : VK_FORMAT_R16_UNORM;
 #else
     static_assert(false);
 #endif
@@ -2097,14 +2109,23 @@ RGY_ERR NVEncFilterLibplaceboShader::procFrame(pl_tex texOut[RGY_MAX_PLANES], co
     }
 
     pl_frame out = { 0 };
-    out.num_planes = 3;
     out.repr = crpr;
     out.color = csp;
-
-    for (int i = 0; i < RGY_CSP_PLANES[pDstFrame->csp]; i++) {
-        out.planes[i].texture = texOut[i];
-        out.planes[i].components = 1;
-        out.planes[i].component_mapping[0] = i;
+    if (m_textCspOut == RGY_CSP_VUYA_16) {
+        out.num_planes = 1;
+        out.planes[0].texture = texOut[0];
+        out.planes[0].components = 3;
+        out.planes[0].component_mapping[0] = PL_CHANNEL_V;
+        out.planes[0].component_mapping[1] = PL_CHANNEL_U;
+        out.planes[0].component_mapping[2] = PL_CHANNEL_Y;
+        out.planes[0].component_mapping[3] = PL_CHANNEL_NONE;
+    } else {
+        out.num_planes = 3;
+        for (int i = 0; i < RGY_CSP_PLANES[pDstFrame->csp]; i++) {
+            out.planes[i].texture = texOut[i];
+            out.planes[i].components = 1;
+            out.planes[i].component_mapping[0] = i;
+        }
     }
 
     auto shader = m_shader.get();

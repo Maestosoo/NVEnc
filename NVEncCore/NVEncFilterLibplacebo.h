@@ -244,6 +244,10 @@ protected:
 
     virtual RGY_CSP getTextureCsp(const RGY_CSP csp);
 
+    // 出力を受け取るtextureの色空間 (全成分を1つのtextureにまとめて受け取る場合は、packedな色空間)
+
+    virtual RGY_CSP getTextureCspOut(const RGY_CSP csp) { return getTextureCsp(csp); }
+
     virtual CUDAInteropDataFormat getTextureDataFormat([[maybe_unused]] const RGY_CSP csp);
 
     virtual tstring printParams(const NVEncFilterParamLibplacebo *prm) const;
@@ -489,6 +493,8 @@ protected:
     virtual RGY_ERR checkParam(const NVEncFilterParam *param) override;
 
     virtual RGY_ERR setLibplaceboParam(const NVEncFilterParam *param) override;
+
+    virtual RGY_CSP getTextureCspOut(const RGY_CSP csp) override;
 
     bool isResolutionDependentWhenLine(const std::string& line) const;
 

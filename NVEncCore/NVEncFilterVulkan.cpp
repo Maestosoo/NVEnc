@@ -149,6 +149,17 @@ RGY_ERR CUDAVulkanFrame::importCudaExternalMemory(VkExternalMemoryHandleTypeFlag
         formatDesc.f = cudaChannelFormatKindUnsigned;
 #endif
         break;
+    case VK_FORMAT_R16G16B16A16_UNORM:
+        formatDesc.x = 16;
+        formatDesc.y = 16;
+        formatDesc.z = 16;
+        formatDesc.w = 16;
+#if defined(CUDART_VERSION) && (CUDART_VERSION >= 12000)
+        formatDesc.f = cudaChannelFormatKindUnsignedNormalized16X4;
+#else
+        formatDesc.f = cudaChannelFormatKindUnsigned;
+#endif
+        break;
     default:
         return RGY_ERR_UNSUPPORTED;
     }
@@ -287,6 +298,7 @@ int CUDAVulkanFrame::getTextureBytePerPix() const {
         return 2;
     case VK_FORMAT_R8G8B8A8_UNORM:
         return 4;
+    case VK_FORMAT_R16G16B16A16_UNORM:
     case VK_FORMAT_R16G16B16A16_SFLOAT:
         return 8;
     default:

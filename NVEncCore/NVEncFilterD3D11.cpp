@@ -167,6 +167,7 @@ int CUDADX11Texture::getTextureBytePerPix() const {
         return 2;
     case DXGI_FORMAT_R8G8B8A8_UNORM:
         return 4;
+    case DXGI_FORMAT_R16G16B16A16_UNORM:
     case DXGI_FORMAT_R16G16B16A16_FLOAT:
         return 8;
     default:
