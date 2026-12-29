@@ -61,6 +61,7 @@
 #include "NVEncUtil.h"
 #include "NVEncFilter.h"
 #include "NVEncFilterSsim.h"
+#include "NVEncFrameReuse.h"
 #include "NvHWEncoder.h"
 #include "dynlink_nvcuvid.h"
 
@@ -3514,6 +3515,9 @@ protected:
     int m_inputCropOffsetW;                                           //入力サーフェスとフィルタ入力の解像度差(=cropで削られる分)。新解像度からフィルタ入力解像度を求めるのに使う
     int m_inputCropOffsetH;
     int m_normalizeResizeIdx;                                         //挿入済みの正規化resizeのm_vpFilters内index。-1なら未挿入(=まだ解像度変更が起きていない)
+    //--vpp-reuse-repeats用。直前と完全に同じフレームでは、フィルタ[1, m_reusePoint)を行わず、直前の結果を再利用する
+    std::unique_ptr<NVEncFrameReuse> m_reuse;
+    int m_reusePoint;
 
     //入力途中の解像度変更対応の本丸。チェーン先頭のcropを新解像度で作り直し、その直後に元の解像度へ戻す正規化resizeを挿入する。
     //これにより2段目以降のフィルタとエンコーダは解像度変更を一切知らずに済む(=下流の再初期化が不要になる)。
@@ -3730,7 +3734,7 @@ public:
         m_frameReleaseData(dev->vidCtxLock(), 4, threadParam), m_inFrameUseFinEvent(), m_qEncodeBufferFree(qEncodeBufferFree), m_rgbAsYUV444(rgbAsYUV444),
         m_cudaStreamOpt(cudaStreamOpt), m_cudaMT(cudaMT), m_eventDefaultToFilter(nullptr),m_streamFilter(nullptr), m_streamDownload(nullptr), m_cuvidPrev(), m_encode(nullptr),
         m_normalizeTargetFrame(), m_normalizeResizeParam(), m_normalizeFilterCsp(RGY_CSP_NA),
-        m_inputCropOffsetW(0), m_inputCropOffsetH(0), m_normalizeResizeIdx(-1) {
+        m_inputCropOffsetW(0), m_inputCropOffsetH(0), m_normalizeResizeIdx(-1), m_reuse(), m_reusePoint(0) {
 
         NVEncCtxAutoLock(ctxlock(m_dev->vidCtxLock()));
         if (cudaStreamOpt > 1) {
@@ -3755,7 +3759,12 @@ public:
 
     virtual ~PipelineTaskCUDAVpp() {
         m_frameReleaseData.finish();
+        if (m_reuse) {
+            PrintMes(RGY_LOG_INFO, _T("reuse-repeats: %lld of %lld frames were the same as the one before, their finished picture was reused.\n"),
+                (long long)m_reuse->reused(), (long long)m_reuse->checked());
+        }
         NVEncCtxAutoLock(ctxlock(m_dev->vidCtxLock()));
+        m_reuse.reset();
         if (m_streamFilter != cudaStreamPerThread) {
             cudaStreamDestroy(m_streamFilter);
             m_streamFilter = nullptr;
@@ -3807,6 +3816,25 @@ public:
     void setInputCropOffset(const int cropOffsetW, const int cropOffsetH) {
         m_inputCropOffsetW = cropOffsetW;
         m_inputCropOffsetH = cropOffsetH;
+    }
+
+    //--vpp-reuse-repeatsを有効にし、フィルタ[1, reusePoint)の結果を再利用する
+    //前後のフレームを参照する(かもしれない)フィルタがその中にある場合は、同じフレームでも結果が同じとは限らないため、無効のままとする
+    void setReuseRepeats(const RGYParamVpp& vpp, const int reusePoint) {
+        m_reuse.reset();
+        m_reusePoint = reusePoint;
+        if (m_reusePoint <= 1) {
+            PrintMes(RGY_LOG_WARN, _T("reuse-repeats: disabled, there is no filter whose result could be reused.\n"));
+            return;
+        }
+        for (int i = 0; i < m_reusePoint; i++) {
+            if (m_vpFilters[i]->dependsOnHistory(vpp)) {
+                PrintMes(RGY_LOG_WARN, _T("reuse-repeats: disabled, as filter \"%s\" might depend on other frames or on the time.\n"), m_vpFilters[i]->name().c_str());
+                return;
+            }
+        }
+        m_reuse = std::make_unique<NVEncFrameReuse>(m_log);
+        PrintMes(RGY_LOG_DEBUG, _T("reuse-repeats: enabled, will reuse the result of %d filters.\n"), m_reusePoint - 1);
     }
 
     FrameReleaseData<cudaEvent_t> *cuvidFrameReleaseData() {
@@ -3912,6 +3940,10 @@ public:
                     if (sts != RGY_ERR_NONE) {
                         return sts;
                     }
+                    if (m_reuse) { //フィルタの位置が変わるため
+                        PrintMes(RGY_LOG_WARN, _T("reuse-repeats: disabled from here on, as the resolution of the input changed.\n"));
+                        m_reuse.reset();
+                    }
                     PrintMes(RGY_LOG_DEBUG, _T("resolution change: resuming filter processing.\n"));
                 }
             }
@@ -3935,6 +3967,27 @@ public:
             //フィルタリングするならここ
             bool filterFrameConsumed = false;
             for (uint32_t ifilter = filterframes.front().second; ifilter < m_vpFilters.size() - 1; ifilter++) {
+                if (m_reuse && ifilter == 1 && filterframes.front().first.ptr[0] != nullptr) {
+                    // 直前と完全に同じフレームなら、フィルタ処理済みの結果を取り出し、m_reusePointまで進める
+                    NVEncCtxAutoLock(ctxlock(m_dev->vidCtxLock()));
+                    const RGYFrameInfo current = filterframes.front().first;
+                    bool same = false;
+                    auto sts_reuse = m_reuse->check(same, &current, streamFilter);
+                    if (sts_reuse == RGY_ERR_NONE && same) {
+                        RGYFrameInfo finished;
+                        const bool writable = m_reusePoint < (int)m_vpFilters.size() - 1; // 字幕は直接書き込まれる
+                        sts_reuse = m_reuse->load(finished, &current, writable, streamFilter);
+                        filterframes.front() = std::make_pair(finished, (uint32_t)m_reusePoint);
+                    }
+                    if (sts_reuse != RGY_ERR_NONE) {
+                        PrintMes(RGY_LOG_ERROR, _T("Error while running reuse-repeats: %s.\n"), get_err_mes(sts_reuse));
+                        return sts_reuse;
+                    }
+                    if (same) {
+                        ifilter = (uint32_t)m_reusePoint - 1; // for文で+1される
+                        continue;
+                    }
+                }
                 // コピーを作ってそれをfilter関数に渡す
                 // vpp-rffなどoverwirteするフィルタのときに、filterframes.pop_front -> push がうまく動作しない
                 int nOutFrames = 0;
@@ -4004,6 +4057,15 @@ public:
                 //最初に出てきたフレームは先頭に追加する
                 for (int jframe = nOutFrames - 1; jframe >= 0; jframe--) {
                     filterframes.push_front(std::make_pair(*outInfo[jframe], nextFilter));
+                }
+                if (m_reuse && nextFilter == (uint32_t)m_reusePoint && filterframes.front().first.ptr[0] != nullptr) {
+                    // 次のフレームで再利用できるよう、結果を保存する
+                    NVEncCtxAutoLock(ctxlock(m_dev->vidCtxLock()));
+                    auto sts_reuse = m_reuse->store(&filterframes.front().first, streamFilter);
+                    if (sts_reuse != RGY_ERR_NONE) {
+                        PrintMes(RGY_LOG_ERROR, _T("Error while running reuse-repeats: %s.\n"), get_err_mes(sts_reuse));
+                        return sts_reuse;
+                    }
                 }
             }
             if (m_stopwatch) m_stopwatch->add(0, 1);

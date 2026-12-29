@@ -123,6 +123,7 @@
 #include "NVEncFilterWarpsharp.h"
 #include "NVEncFilterMaa.h"
 #include "NVEncFilterDetailSharpen.h"
+#include "NVEncFilterSmoothShades.h"
 #include "NVEncFilterCurves.h"
 #include "NVEncFilterSoftLight.h"
 #include "NVEncFilterTweak.h"
@@ -3086,6 +3087,7 @@ std::vector<VppType> NVEncCore::CreateVppFilterOrder(const InEncodeVideoParam *i
     if (inputParam->vpp.rtgmc_shimmer_repair.enable) filterPipeline.push_back(VppType::CL_RTGMC_SHIMMER_REPAIR);
     if (inputParam->vpp.rtgmc_primitive.enable) filterPipeline.push_back(VppType::CL_RTGMC_PRIMITIVE);
     if (inputParam->vppnv.gaussMaskSize>0)    filterPipeline.push_back(VppType::NPP_GAUSS);
+    if (inputParam->vppnv.smoothShades.enable) filterPipeline.push_back(VppType::CUDA_SMOOTH_SHADES); // 拡大やシェーダで段差が強調される前に行う
     // --vpp-subburn after_truehdr=true の字幕は、ngx-truehdrの後で焼きこむ (下記)
     const bool subburnAfterTrueHDR = std::any_of(inputParam->vpp.subburn.begin(), inputParam->vpp.subburn.end(), [](const VppSubburn &s) { return s.afterTrueHDR; });
     const bool subburnBeforeResize = std::any_of(inputParam->vpp.subburn.begin(), inputParam->vpp.subburn.end(), [](const VppSubburn &s) { return !s.afterTrueHDR; });
@@ -4697,6 +4699,29 @@ RGY_ERR NVEncCore::AddFilterCUDA(std::vector<std::unique_ptr<NVEncFilter>>& cufi
         }
         return RGY_ERR_NONE;
     }
+    //smooth-shades
+    if (vppType == VppType::CUDA_SMOOTH_SHADES) {
+        unique_ptr<NVEncFilter> filter(new NVEncFilterSmoothShades());
+        shared_ptr<NVEncFilterParamSmoothShades> param(new NVEncFilterParamSmoothShades());
+        param->smoothShades = inputParam->vppnv.smoothShades;
+        param->frameIn = inputFrame;
+        param->frameOut = inputFrame;
+        param->baseFps = m_encFps;
+        param->bOutOverwrite = false;
+        NVEncCtxAutoLock(cxtlock(m_dev->vidCtxLock()));
+        auto sts = filter->init(param, m_pLog);
+        if (sts != RGY_ERR_NONE) {
+            return sts;
+        }
+        //フィルタチェーンに追加
+        cufilters.push_back(std::move(filter));
+        //パラメータ情報を更新
+        m_pLastFilterParam = std::dynamic_pointer_cast<NVEncFilterParam>(param);
+        //入力フレーム情報を更新
+        inputFrame = param->frameOut;
+        m_encFps = param->baseFps;
+        return RGY_ERR_NONE;
+    }
     //libplacebo-shader
     if (vppType == VppType::CL_LIBPLACEBO_SHADER) {
         for (const auto& shader : inputParam->vpp.libplacebo_shader) {
@@ -6147,6 +6172,18 @@ RGY_ERR NVEncCore::initPipeline(const InEncodeVideoParam *prm) {
         taskCudaVpp->setNormalizeTargetFrame(vppblock.vppnv.front()->GetFilterParam()->frameOut);
         taskCudaVpp->setNormalizeResizeParam(m_normalizeResizeParam);
         taskCudaVpp->setNormalizeFilterCsp(m_normalizeFilterCsp);
+        if (prm->vppnv.reuseRepeats) {
+            //末尾の字幕の焼きこみは時刻によって変わるため、その前までの結果を再利用する (その後の色空間の変換と転送も、毎回行う)
+            int reusePoint = (int)vppblock.vppnv.size() - 1;
+            for (int i = reusePoint - 1; i > 0; i--) {
+                if (dynamic_cast<NVEncFilterSubburn *>(vppblock.vppnv[i].get()) != nullptr) {
+                    reusePoint = i;
+                } else if (dynamic_cast<NVEncFilterCspCrop *>(vppblock.vppnv[i].get()) == nullptr) {
+                    break;
+                }
+            }
+            taskCudaVpp->setReuseRepeats(prm->vpp, reusePoint);
+        }
         taskLastCudaVpp = taskCudaVpp;
         if (taskFirstCudaVpp == nullptr) {
             taskFirstCudaVpp = taskCudaVpp;

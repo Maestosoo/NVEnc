@@ -128,6 +128,8 @@ public:
 	NVEncFilterNGXTrueHDR();
 	virtual ~NVEncFilterNGXTrueHDR();
 	VideoVUIInfo VuiOut() const { return m_vuiOut; }
+	// 現在のフレームだけを参照する
+	virtual bool dependsOnHistory(const RGYParamVpp&) const override { return false; }
 protected:
 	virtual RGY_ERR checkParam(const NVEncFilterParam *param) override;
 	virtual void setNGXParam(const NVEncFilterParam *param) override;

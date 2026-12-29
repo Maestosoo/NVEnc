@@ -247,6 +247,7 @@
     - [--vpp-hqdn3d \[\<param1\>=\<value1\>\[,\<param2\>=\<value2\>\]...\]](#--vpp-hqdn3d-param1value1param2value2)
     - [--vpp-descale \[\<param1\>=\<value1\>\[,\<param2\>=\<value2\>\]...\]](#--vpp-descale-param1value1param2value2)
     - [--vpp-gauss \<int\>](#--vpp-gauss-int)
+    - [--vpp-smooth-shades \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-smooth-shades-param1value1param2value2)
     - [--vpp-subburn \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-subburn-param1value1param2value2)
     - [--vpp-libplacebo-shader \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-libplacebo-shader-param1value1param2value2)
     - [--vpp-resize \<string\> or \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-resize-string-or-param1value1param2value2)
@@ -282,6 +283,7 @@
     - [--vpp-onnx-model-dir \<string\>](#--vpp-onnx-model-dir-string)
     - [--vpp-onnx-cache-dir \<string\>](#--vpp-onnx-cache-dir-string)
     - [--vpp-rife-ov \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-rife-ov-param1value1param2value2)
+    - [--vpp-reuse-repeats](#--vpp-reuse-repeats)
     - [--vpp-perf-monitor](#--vpp-perf-monitor)
     - [--vpp-nvvfx-model-dir \<string\>](#--vpp-nvvfx-model-dir-string)
   - [其他设置](#其他设置)
@@ -1990,6 +1992,7 @@ vpp过滤器的应用顺序是固定的，与命令行的顺序无关，将按�
 - [--vpp-rtgmc-retouch](#--vpp-rtgmc-retouch-param1value1)
 - [--vpp-rtgmc-primitive](#--vpp-rtgmc-primitive-param1value1)
 - [--vpp-gauss](#--vpp-gauss-int)
+- [--vpp-smooth-shades](#--vpp-smooth-shades-param1value1param2value2)
 - [--vpp-subburn](#--vpp-subburn-param1value1param2value2)
 - [--vpp-libplacebo-shader](#--vpp-libplacebo-shader-param1value1param2value2)
 - [--vpp-resize](#--vpp-resize-string-or-param1value1param2value2)
@@ -3289,6 +3292,32 @@ HQDN3D 空间+时域降噪滤镜。CUDA 路径使用 FP32 临时缓冲区。
 需要NVEncC64所在文件夹下存在nppc64_11.dll, nppif64_11.dll, nppig64_11.dll。只在x64版本支持。
 
 npp dll可以在[这里](https://github.com/rigaya/NVEnc/releases/tag/8.01) (npp64_11_dll.7z)下载。安装 CUDA 11 时也可以在 ```<CUDA Install Path>\bin``` 下找到。
+
+### --vpp-smooth-shades [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
+从亮度和色度两方面去除柔和渐变（暗部皮肤、头发、墙壁、天空等）中的色带。颗粒、线条和纹理不受影响。
+
+将 256 级（0-255）转换为视频的 220 级（16-235）时，每 6 到 7 级就有一级被使用两次，柔和的渐变会在那里停顿一下，形成平坦的条带，后续滤镜（放大、HDR 转换、LUT 等）会使其更加明显。仅平滑单个台阶无法消除它，因此本滤镜沿渐变的方向，将每个像素与恰好一个条带周期内的平均值进行比较，并沿等亮度线对差值取平均。色度则根据周围颜色随亮度变化的规律求得。
+
+本滤镜在 --vpp-subburn、--vpp-libplacebo-shader 和 --vpp-resize 之前运行。仅支持位深大于 8 bit 的 4:2:0（```--output-depth 10```）。
+
+- **参数**
+  - period=&lt;float&gt;  （默认=24.3，4 - 200）  
+    两个平坦条带之间的距离（10bit 亮度级数）。24.3 对应 0-255 到 16-235 的转换。如果之后改变过对比度（例如调色），请乘以相同的倍数。
+  - range=&lt;float&gt;  （默认=1.0，0.1 - 6.0）  
+    要去除的误差大小。10bit 视频使用 1，8bit 视频使用约 3 到 4。
+  - luma=&lt;bool&gt;  （默认=true）  
+    使亮度平滑。
+  - chroma=&lt;bool&gt;  （默认=true）  
+    使色度平滑。
+
+- 示例
+  ```
+  示例：10bit 视频
+  --vpp-smooth-shades
+
+  示例：8bit 视频
+  --vpp-smooth-shades range=3
+  ```
 
 ### --vpp-subburn [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
 将指定字幕压入。文本格式的字幕使用[libass](https://github.com/libass/libass)渲染。
@@ -4735,6 +4764,11 @@ PAL/SECAM向けのVHS修復モデルを適用し、その後にGPU版Bwdifでデ
   --vpp-onnx-model-dir C:\models\HWEnc-onnx-models --vpp-rife-ov model=rife_v4_6,multi=2
   --vpp-rife-ov model=C:\models\rife_v4.6.onnx,multi=2
   ```
+
+### --vpp-reuse-repeats
+当某一帧与前一帧完全相同时，不再重新运行滤镜，而是再次使用前一帧处理完成的结果。帧数、时间戳和画面本身都不会改变，因此只会节省时间，例如同一张画面持续多帧的动画。
+
+在滤镜链末尾烧录的字幕（```--vpp-subburn after_truehdr=true```）仍会在每一帧上绘制。如果使用了结果可能依赖其他帧的滤镜，则会显示警告并禁用此选项。
 
 ### --vpp-perf-monitor
 监视每个vpp滤镜的性能，输出应用的滤镜处理每帧的平均时间。开启该选项可能会对整体编码性能产生轻微影响。

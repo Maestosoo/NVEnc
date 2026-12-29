@@ -480,6 +480,10 @@ public:
 
     virtual ~NVEncFilterLibplaceboShader();
 
+    // 現在のフレームだけを参照する (hook shaderには、前のフレームを渡していない)
+
+    virtual bool dependsOnHistory(const RGYParamVpp&) const override { return false; }
+
 protected:
 
     virtual RGY_ERR checkParam(const NVEncFilterParam *param) override;

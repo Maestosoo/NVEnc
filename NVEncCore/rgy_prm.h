@@ -156,6 +156,9 @@ enum class VppType : int {
 #endif
     NGX_MAX,
 #if ENCODER_NVENC
+    CUDA_SMOOTH_SHADES,
+#endif
+#if ENCODER_NVENC
     NPP_GAUSS,
 #endif
     NPP_MAX,

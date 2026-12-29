@@ -69,6 +69,11 @@ static const int FILTER_DEFAULT_NGX_TRUEHDR_SATURATION = 75;
 static const int FILTER_DEFAULT_NGX_TRUEHDR_MIDDLE_GRAY = 44;
 static const int FILTER_DEFAULT_NGX_TRUEHDR_MAX_LUMINANCE = 1000;
 
+static const float FILTER_DEFAULT_SMOOTH_SHADES_PERIOD = 24.3f;
+static const float FILTER_DEFAULT_SMOOTH_SHADES_RANGE = 1.0f;
+static const bool  FILTER_DEFAULT_SMOOTH_SHADES_LUMA = true;
+static const bool  FILTER_DEFAULT_SMOOTH_SHADES_CHROMA = true;
+
 #if ENCODER_NVENC
 static const int DEFAULT_CUDA_SCHEDULE = CU_CTX_SCHED_AUTO;
 
@@ -208,6 +213,20 @@ struct VppNGXTrueHDR {
     tstring print() const;
 };
 
+// なだらかな陰影の段差(バンディング)を、輝度と色差の両方から取り除く
+struct VppSmoothShades {
+    bool enable;
+    float period;  // 輝度の段差の周期 (10bitの段階)。0-255 -> 16-235の変換では、24.3段階ごとに同じ値が2回続く
+    float range;   // 誤差の大きさ。10bitの動画では1、8bitの動画では3-4程度
+    bool luma;
+    bool chroma;
+
+    VppSmoothShades();
+    bool operator==(const VppSmoothShades &x) const;
+    bool operator!=(const VppSmoothShades &x) const;
+    tstring print() const;
+};
+
 struct VppParam {
 #if ENCODER_NVENC
     cudaVideoDeinterlaceMode  deinterlace;
@@ -218,6 +237,8 @@ struct VppParam {
     tstring                   nvvfxModelDir;
     VppNGXVSR                 ngxVSR;
     VppNGXTrueHDR             ngxTrueHDR;
+    VppSmoothShades           smoothShades;
+    bool                      reuseRepeats; // 直前と完全に同じフレームでは、フィルタ処理済みの結果を再利用する
 
     VppParam();
     bool operator==(const VppParam &x) const;

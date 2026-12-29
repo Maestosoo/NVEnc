@@ -173,6 +173,31 @@ tstring VppNGXTrueHDR::print() const {
         contrast, saturation, middleGray, maxLuminance);
 }
 
+VppSmoothShades::VppSmoothShades() :
+    enable(false),
+    period(FILTER_DEFAULT_SMOOTH_SHADES_PERIOD),
+    range(FILTER_DEFAULT_SMOOTH_SHADES_RANGE),
+    luma(FILTER_DEFAULT_SMOOTH_SHADES_LUMA),
+    chroma(FILTER_DEFAULT_SMOOTH_SHADES_CHROMA) {
+}
+
+bool VppSmoothShades::operator==(const VppSmoothShades &x) const {
+    return enable == x.enable
+        && period == x.period
+        && range == x.range
+        && luma == x.luma
+        && chroma == x.chroma;
+}
+
+bool VppSmoothShades::operator!=(const VppSmoothShades &x) const {
+    return !(*this == x);
+}
+
+tstring VppSmoothShades::print() const {
+    return strsprintf(_T("smooth-shades: period %.1f, range %.2f, luma %s, chroma %s"),
+        period, range, luma ? _T("on") : _T("off"), chroma ? _T("on") : _T("off"));
+}
+
 VppParam::VppParam() :
 #if ENCODER_NVENC
     deinterlace(cudaVideoDeinterlaceMode_Weave),
@@ -182,7 +207,9 @@ VppParam::VppParam() :
     nvvfxFrameGen(),
     nvvfxModelDir(),
     ngxVSR(),
-    ngxTrueHDR() {
+    ngxTrueHDR(),
+    smoothShades(),
+    reuseRepeats(false) {
 }
 
 
@@ -194,7 +221,9 @@ bool VppParam::operator==(const VppParam &x) const {
 #endif //#if ENCODER_NVENC
            nvvfxDenoise == x.nvvfxDenoise
         && nvvfxFrameGen == x.nvvfxFrameGen
-        && nvvfxModelDir == x.nvvfxModelDir;
+        && nvvfxModelDir == x.nvvfxModelDir
+        && smoothShades == x.smoothShades
+        && reuseRepeats == x.reuseRepeats;
 
 }
 bool VppParam::operator!=(const VppParam &x) const {
@@ -614,6 +643,87 @@ int parse_one_vppnv_option(const TCHAR* option_name, const TCHAR* strInput[], in
         }
         return 0;
     }
+
+#if ENCODER_NVENC
+    if (IS_OPTION("vpp-smooth-shades")) {
+        vppnv->smoothShades.enable = true;
+        if (i + 1 >= nArgNum || strInput[i + 1][0] == _T('-')) {
+            return 0;
+        }
+        i++;
+        const auto paramList = std::vector<std::string>{ "period", "range", "luma", "chroma" };
+        for (const auto& param : split(strInput[i], _T(","))) {
+            auto pos = param.find_first_of(_T("="));
+            if (pos != std::string::npos) {
+                auto param_arg = param.substr(0, pos);
+                auto param_val = param.substr(pos + 1);
+                param_arg = tolowercase(param_arg);
+                if (param_arg == _T("period")) {
+                    try {
+                        vppnv->smoothShades.period = std::stof(param_val);
+                    } catch (...) {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("range")) {
+                    try {
+                        vppnv->smoothShades.range = std::stof(param_val);
+                    } catch (...) {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("enable")) {
+                    bool b = false;
+                    if (!cmd_string_to_bool(&b, param_val)) {
+                        vppnv->smoothShades.enable = b;
+                    } else {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("luma")) {
+                    bool b = false;
+                    if (!cmd_string_to_bool(&b, param_val)) {
+                        vppnv->smoothShades.luma = b;
+                    } else {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("chroma")) {
+                    bool b = false;
+                    if (!cmd_string_to_bool(&b, param_val)) {
+                        vppnv->smoothShades.chroma = b;
+                    } else {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                print_cmd_error_unknown_opt_param(option_name, param_arg, paramList);
+                return 1;
+            } else {
+                print_cmd_error_unknown_opt_param(option_name, param, paramList);
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (IS_OPTION("vpp-reuse-repeats")) {
+        vppnv->reuseRepeats = true;
+        return 0;
+    }
+    if (IS_OPTION("no-vpp-reuse-repeats")) {
+        vppnv->reuseRepeats = false;
+        return 0;
+    }
+#endif //#if ENCODER_NVENC
     return -1;
 }
 
@@ -710,5 +820,27 @@ tstring gen_cmd(const VppParam *param, const VppParam *defaultPrm, RGY_VPP_RESIZ
             cmd << _T(" --vpp-ngx-truehdr");
         }
     }
+#if ENCODER_NVENC
+    if (param->smoothShades != defaultPrm->smoothShades) {
+        tmp.str(tstring());
+        if (!param->smoothShades.enable && save_disabled_prm) {
+            tmp << _T(",enable=false");
+        }
+        if (param->smoothShades.enable || save_disabled_prm) {
+            ADD_FLOAT(_T("period"), smoothShades.period, 4);
+            ADD_FLOAT(_T("range"), smoothShades.range, 3);
+            ADD_BOOL(_T("luma"), smoothShades.luma);
+            ADD_BOOL(_T("chroma"), smoothShades.chroma);
+        }
+        if (!tmp.str().empty()) {
+            cmd << _T(" --vpp-smooth-shades ") << tmp.str().substr(1);
+        } else if (param->smoothShades.enable) {
+            cmd << _T(" --vpp-smooth-shades");
+        }
+    }
+    if (param->reuseRepeats != defaultPrm->reuseRepeats) {
+        cmd << (param->reuseRepeats ? _T(" --vpp-reuse-repeats") : _T(" --no-vpp-reuse-repeats"));
+    }
+#endif //#if ENCODER_NVENC
     return cmd.str();
 }

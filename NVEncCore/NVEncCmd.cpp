@@ -355,6 +355,15 @@ tstring encoder_help() {
             FILTER_DEFAULT_NGX_TRUEHDR_CONTRAST, FILTER_DEFAULT_NGX_TRUEHDR_SATURATION,
             FILTER_DEFAULT_NGX_TRUEHDR_MIDDLE_GRAY, FILTER_DEFAULT_NGX_TRUEHDR_MAX_LUMINANCE);
     }
+    vppHelp += strsprintf(_T("\n  [denoise] Denoise\n   --vpp-smooth-shades [<param1>=<value>][,<param2>=<value>][...]\n     Remove bands from soft shades, in the brightness and in the colors. Grain, lines and texture stay.\n     Runs before --vpp-libplacebo-shader and resizing. For 4:2:0 with more than 8 bits.\n    params\n")
+        _T("      period=<float> Rhythm of the flat strips in 10-bit steps; 24.3 is the 0-255 to 16-235 conversion. (default: %.1f)\n")
+        _T("      range=<float> Size of the errors to remove; 1 for 10-bit video, about 3 to 4 for 8-bit video. (default: %.1f)\n")
+        _T("      luma=<bool> Even out the brightness. (default: %s)\n")
+        _T("      chroma=<bool> Even out the colors. (default: %s)\n"),
+        FILTER_DEFAULT_SMOOTH_SHADES_PERIOD, FILTER_DEFAULT_SMOOTH_SHADES_RANGE,
+        FILTER_DEFAULT_SMOOTH_SHADES_LUMA ? _T("true") : _T("false"), FILTER_DEFAULT_SMOOTH_SHADES_CHROMA ? _T("true") : _T("false"));
+    vppHelp += _T("\n  [other] Other settings\n   --vpp-reuse-repeats          Reuse the finished picture for frames that are exactly the same as the one before.\n");
+    vppHelp += _T("                                 The frame rate stays the same; subtitles burned after ngx-truehdr are still drawn on every frame.\n");
     vppHelp += gen_cmd_help_vpp();
     str += rgy_cmd_help_vpp_sections(vppHelp);
     str += _T("\n");

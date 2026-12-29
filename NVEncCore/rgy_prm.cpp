@@ -71,6 +71,7 @@ static const auto VPPTYPE_TO_STR = make_array<std::pair<VppType, tstring>>(
 #endif
 #if ENCODER_NVENC || CLFILTERS_AUF
     std::make_pair(VppType::NGX_TRUEHDR,              _T("ngx_truehdr")),
+    std::make_pair(VppType::CUDA_SMOOTH_SHADES,       _T("smooth_shades")),
 #endif
 #if ENCODER_VCEENC
     std::make_pair(VppType::AMF_CONVERTER,           _T("amf_perc_enc_prefilter")),

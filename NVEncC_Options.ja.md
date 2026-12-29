@@ -242,6 +242,7 @@
   - [--vpp-hqdn3d \[\<param1\>=\<value1\>\[,\<param2\>=\<value2\>\]...\]](#--vpp-hqdn3d-param1value1param2value2)
   - [--vpp-descale \[\<param1\>=\<value1\>\[,\<param2\>=\<value2\>\]...\]](#--vpp-descale-param1value1param2value2)
   - [--vpp-gauss \<int\>](#--vpp-gauss-int)
+  - [--vpp-smooth-shades \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-smooth-shades-param1value1param2value2)
   - [--vpp-subburn \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-subburn-param1value1param2value2)
   - [--vpp-libplacebo-shader \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-libplacebo-shader-param1value1param2value2)
   - [--vpp-resize \<string\> or \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-resize-string-or-param1value1param2value2)
@@ -277,6 +278,7 @@
   - [--vpp-onnx-model-dir \<string\>](#--vpp-onnx-model-dir-string)
   - [--vpp-onnx-cache-dir \<string\>](#--vpp-onnx-cache-dir-string)
   - [--vpp-rife-ov \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-rife-ov-param1value1param2value2)
+  - [--vpp-reuse-repeats](#--vpp-reuse-repeats)
   - [--vpp-perf-monitor](#--vpp-perf-monitor)
   - [--vpp-nvvfx-model-dir \<string\>](#--vpp-nvvfx-model-dir-string)
 - [制御系のオプション](#制御系のオプション)
@@ -1930,6 +1932,7 @@ vppフィルタの適用順は固定で、コマンドラインの順序によ�
 - [--vpp-rtgmc-retouch](#--vpp-rtgmc-retouch-param1value1)
 - [--vpp-rtgmc-primitive](#--vpp-rtgmc-primitive-param1value1)
 - [--vpp-gauss](#--vpp-gauss-int)
+- [--vpp-smooth-shades](#--vpp-smooth-shades-param1value1param2value2)
 - [--vpp-subburn](#--vpp-subburn-param1value1param2value2)
 - [--vpp-libplacebo-shader](#--vpp-libplacebo-shader-param1value1param2value2)
 - [--vpp-resize](#--vpp-resize-string-or-param1value1param2value2)
@@ -3262,6 +3265,32 @@ nppc64_11.dll, nppif64_11.dll, nppig64_11.dllをNVEncC64と同じフォルダに
 必要なdllは[こちらのリンク](https://github.com/rigaya/NVEnc/releases/tag/8.01)からダウンロードできます。 (npp64_11_dll.7z)
 
 または、CUDA 11をインストールし、```<CUDA 11 インストール先>\bin``` から取得することもできます。
+
+### --vpp-smooth-shades [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
+なだらかな陰影 (暗い肌、髪、壁、空など) の段差 (バンディング) を、輝度と色差の両方から取り除く。グレイン、線、質感は変化させない。
+
+256段階 (0-255) を動画の220段階 (16-235) に変換すると、6-7段階ごとに輝度の1段階が2回使用され、なだらかな陰影がそこで一度止まってしまう。この平坦な帯は、その後のフィルタ (拡大、HDR変換、LUTなど) でより目立つようになる。1段階の差を平滑化するだけでは取り除けないため、このフィルタでは各画素を、陰影の傾きに沿ったこの帯のちょうど1周期分の平均と比較し、その差を輝度の等しい線に沿って平均する。色差は、周囲の色が輝度に対してどう変化するかから求める。
+
+--vpp-subburn、--vpp-libplacebo-shader、--vpp-resizeの前に実行される。8bitより大きいビット深度の4:2:0でのみ使用できる (```--output-depth 10```)。
+
+- **パラメータ**
+  - period=&lt;float&gt;  (default=24.3, 4 - 200)  
+    平坦な帯の間隔 (10bitの輝度の段階数)。24.3は0-255から16-235への変換によるもの。その後にコントラストが変更されている場合 (カラーグレーディングなど) は、同じ倍率を掛ける。
+  - range=&lt;float&gt;  (default=1.0, 0.1 - 6.0)  
+    取り除く誤差の大きさ。10bitの動画では1、8bitの動画では3-4程度を使用する。
+  - luma=&lt;bool&gt;  (default=true)  
+    輝度をなだらかにする。
+  - chroma=&lt;bool&gt;  (default=true)  
+    色差をなだらかにする。
+
+- 使用例
+  ```
+  例: 10bitの動画
+  --vpp-smooth-shades
+
+  例: 8bitの動画
+  --vpp-smooth-shades range=3
+  ```
 
 ### --vpp-subburn [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
 指定した字幕の焼きこみを行う。テキスト形式の字幕については、[libass](https://github.com/libass/libass)を用いたレンダリングを行う。
@@ -4715,6 +4744,11 @@ ONNX Runtime CUDA/TensorRTでRIFE v4.x ONNXモデルを実行するフレーム�
   --vpp-onnx-model-dir C:\models\HWEnc-onnx-models --vpp-rife-ov model=rife_v4_6,multi=2
   --vpp-rife-ov model=C:\models\rife_v4.6.onnx,multi=2
   ```
+
+### --vpp-reuse-repeats
+直前のフレームと完全に同じフレームでは、フィルタを再度実行せず、直前のフィルタ処理済みの結果を再利用する。フレーム数、タイムスタンプ、画像そのものは変化しないため、同じ絵が数フレーム続くアニメなどで処理時間のみを短縮する。
+
+フィルタチェーンの最後で焼きこまれる字幕 (```--vpp-subburn after_truehdr=true```) は、これまで通りフレームごとに描画される。ほかのフレームによって結果が変わる可能性のあるフィルタを使用している場合は、警告を表示して無効になる。
 
 ### --vpp-perf-monitor
 各フィルタのパフォーマンス測定を行い、適用したフィルタの1フレームあたりの平均処理時間を最後に出力する。全体のエンコード速度がやや遅くなることがある点に注意。

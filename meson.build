@@ -1088,6 +1088,8 @@ cuda_sources = files(
   'NVEncCore/NVEncFilterDenoiseNLMeans.cu',
   'NVEncCore/NVEncFilterDenoisePmd.cu',
   'NVEncCore/NVEncFilterDetailSharpen.cu',
+  'NVEncCore/NVEncFilterSmoothShades.cu',
+  'NVEncCore/NVEncFrameReuse.cu',
   'NVEncCore/NVEncFilterChromaShift.cu',
   'NVEncCore/NVEncFilterDeblock.cu',
   'NVEncCore/NVEncFilterDeflicker.cu',

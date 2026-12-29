@@ -245,6 +245,7 @@
   - [--vpp-hqdn3d \[\<param1\>=\<value1\>\[,\<param2\>=\<value2\>\]...\]](#--vpp-hqdn3d-param1value1param2value2)
   - [--vpp-descale \[\<param1\>=\<value1\>\[,\<param2\>=\<value2\>\]...\]](#--vpp-descale-param1value1param2value2)
   - [--vpp-gauss \<int\>](#--vpp-gauss-int)
+  - [--vpp-smooth-shades \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-smooth-shades-param1value1param2value2)
   - [--vpp-subburn \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-subburn-param1value1param2value2)
   - [--vpp-libplacebo-shader \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-libplacebo-shader-param1value1param2value2)
   - [--vpp-resize \<string\> or \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-resize-string-or-param1value1param2value2)
@@ -280,6 +281,7 @@
   - [--vpp-onnx-model-dir \<string\>](#--vpp-onnx-model-dir-string)
   - [--vpp-onnx-cache-dir \<string\>](#--vpp-onnx-cache-dir-string)
   - [--vpp-rife-ov \[\<param1\>=\<value1\>\]\[,\<param2\>=\<value2\>\],...](#--vpp-rife-ov-param1value1param2value2)
+  - [--vpp-reuse-repeats](#--vpp-reuse-repeats)
   - [--vpp-perf-monitor](#--vpp-perf-monitor)
   - [--vpp-nvvfx-model-dir \<string\>](#--vpp-nvvfx-model-dir-string)
 - [Other Options](#other-options)
@@ -1930,6 +1932,7 @@ Vpp filters will be applied in fixed order, regardless of the order in the comma
 - [--vpp-rtgmc-retouch](#--vpp-rtgmc-retouch-param1value1)
 - [--vpp-rtgmc-primitive](#--vpp-rtgmc-primitive-param1value1)
 - [--vpp-gauss](#--vpp-gauss-int)
+- [--vpp-smooth-shades](#--vpp-smooth-shades-param1value1param2value2)
 - [--vpp-subburn](#--vpp-subburn-param1value1param2value2)
 - [--vpp-libplacebo-shader](#--vpp-libplacebo-shader-param1value1param2value2)
 - [--vpp-resize](#--vpp-resize-string-or-param1value1param2value2)
@@ -3207,6 +3210,32 @@ Specify the size of Gaussian filter, from 3, 5 or 7.
 It is necessary to add nppc64_11.dll, nppif64_11.dll, nppig64_11.dll in the same folder of NVEncC64, and could be used only in x64 version.
 
 The npp dlls can be downloaded from [this link](https://github.com/rigaya/NVEnc/releases/tag/8.01) (npp64_11_dll.7z). It can also be found under ```<CUDA Install Path>\bin``` if you install CUDA 11.
+
+### --vpp-smooth-shades [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
+Removes bands from soft shades (dark skin, hair, walls, sky), in the luminance and in the colors. Grain, lines and texture are not changed.
+
+When 256 levels (0-255) are converted to the 220 levels of video (16-235), every 6th or 7th level is used twice, and a soft shade stands still for a moment there: a flat strip, which later filters (upscaling, HDR conversion, LUTs) make more visible. Smoothing single steps does not help against it, so this filter compares every pixel with the average over exactly one period of these strips along the slope of the shade, and averages the difference along the lines of equal luminance. The colors are then taken from how the colors around follow the luminance.
+
+The filter runs before --vpp-subburn, --vpp-libplacebo-shader and --vpp-resize. It works on 4:2:0 frames with more than 8 bits (```--output-depth 10```).
+
+- **Parameters**
+  - period=&lt;float&gt;  (default=24.3, 4 - 200)  
+    Distance between two flat strips in 10bit levels of luminance. 24.3 is what the 0-255 to 16-235 conversion causes. If the contrast was changed after that (e.g. by color grading), multiply the value by the same factor.
+  - range=&lt;float&gt;  (default=1.0, 0.1 - 6.0)  
+    Size of the errors to remove. 1 suits 10bit video, for 8bit video use about 3 to 4.
+  - luma=&lt;bool&gt;  (default=true)  
+    Even out the luminance.
+  - chroma=&lt;bool&gt;  (default=true)  
+    Even out the colors.
+
+- Examples
+  ```
+  Example: 10bit video
+  --vpp-smooth-shades
+
+  Example: 8bit video
+  --vpp-smooth-shades range=3
+  ```
 
 ### --vpp-subburn [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
 "Burn in" specified subtitle to the video. Text type subtitles will be rendered by [libass](https://github.com/libass/libass).
@@ -4664,6 +4693,11 @@ RIFE v4.x frame interpolation filter using ONNX Runtime CUDA/TensorRT. Input mus
   --vpp-onnx-model-dir C:\models\HWEnc-onnx-models --vpp-rife-ov model=rife_v4_6,multi=2
   --vpp-rife-ov model=C:\models\rife_v4.6.onnx,multi=2
   ```
+
+### --vpp-reuse-repeats
+When a frame is exactly the same as the one before, the filters are not run again, and the finished picture of the frame before is used once more. The number of frames, the timestamps and the picture itself do not change, so this only saves time, for example with animation where drawings are held for several frames.
+
+Subtitles that are burned in at the end of the filter chain (```--vpp-subburn after_truehdr=true```) are still drawn on every frame. The option is switched off with a warning if a filter is used whose result might depend on other frames.
 
 ### --vpp-perf-monitor
 Monitor the performance of each vpp filter, and output the average per frame processing time of the applied filter(s). Note that the overall encoding performance may slightly be harmed.
