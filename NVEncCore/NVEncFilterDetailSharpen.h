@@ -44,6 +44,8 @@ class NVEncFilterDetailSharpen : public NVEncFilter {
 public:
     NVEncFilterDetailSharpen();
     virtual ~NVEncFilterDetailSharpen();
+    // 現在のフレームだけを参照する
+    virtual bool dependsOnHistory(const RGYParamVpp&) const override { return false; }
     virtual RGY_ERR init(shared_ptr<NVEncFilterParam> pParam, shared_ptr<RGYLog> pPrintMes) override;
 protected:
     virtual RGY_ERR run_filter(const RGYFrameInfo *pInputFrame, RGYFrameInfo **ppOutputFrames, int *pOutputFrameNum, cudaStream_t stream) override;
@@ -51,5 +53,10 @@ protected:
 private:
     RGY_ERR checkParam(const std::shared_ptr<NVEncFilterParamDetailSharpen> prm);
     RGY_ERR procFrame(RGYFrameInfo *pOutputFrame, const RGYFrameInfo *pInputFrame, cudaStream_t stream);
+    RGY_ERR allocShapesBuf(const int width, const int height);
     std::unique_ptr<CUFrameBuf> m_blur;
+    // shapes=true用の作業領域
+    std::unique_ptr<CUMemBuf> m_soft[2];     // 平滑化した輝度 (元のサイズ, float)
+    std::unique_ptr<CUMemBuf> m_softHalf[3]; // 縦横半分のサイズの平滑化した輝度 (float)
+    std::unique_ptr<CUMemBuf> m_steep[2];    // 縦横半分のサイズの傾きの2乗 (float2)
 };

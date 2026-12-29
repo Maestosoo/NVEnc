@@ -9470,13 +9470,65 @@ int parse_one_vpp_option(const TCHAR *option_name, const TCHAR *strInput[], int 
             return 0;
         }
         i++;
-        const auto paramList = std::vector<std::string>{ "enable", "z", "sstr", "power", "ldmp", "mode", "med" };
+        const auto paramList = std::vector<std::string>{ "enable", "z", "sstr", "power", "ldmp", "mode", "med",
+#if ENCODER_NVENC
+            "shapes", "shape_min", "shape_max", "focus_min", "focus_max"
+#endif
+        };
         for (const auto& param : split(strInput[i], _T(","))) {
             auto pos = param.find_first_of(_T("="));
             if (pos != std::string::npos) {
                 auto param_arg = param.substr(0, pos);
                 auto param_val = param.substr(pos + 1);
                 param_arg = tolowercase(param_arg);
+#if ENCODER_NVENC
+                if (param_arg == _T("shapes")) {
+                    bool b = false;
+                    if (!cmd_string_to_bool(&b, param_val)) {
+                        vpp->detailsharpen.shapes = b;
+                    } else {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("shape_min")) {
+                    try {
+                        vpp->detailsharpen.shapeMin = std::stof(param_val);
+                    } catch (...) {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("shape_max")) {
+                    try {
+                        vpp->detailsharpen.shapeMax = std::stof(param_val);
+                    } catch (...) {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("focus_min")) {
+                    try {
+                        vpp->detailsharpen.focusMin = std::stof(param_val);
+                    } catch (...) {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+                if (param_arg == _T("focus_max")) {
+                    try {
+                        vpp->detailsharpen.focusMax = std::stof(param_val);
+                    } catch (...) {
+                        print_cmd_error_invalid_value(tstring(option_name) + _T(" ") + param_arg + _T("="), param_val);
+                        return 1;
+                    }
+                    continue;
+                }
+#endif
                 if (param_arg == _T("enable")) {
                     bool b = false;
                     if (!cmd_string_to_bool(&b, param_val)) {
@@ -15657,6 +15709,13 @@ tstring gen_cmd(const RGYParamVpp *param, const RGYParamVpp *defaultPrm, bool sa
             ADD_FLOAT(_T("ldmp"), detailsharpen.ldmp, 3);
             ADD_NUM(_T("mode"), detailsharpen.mode);
             ADD_BOOL(_T("med"), detailsharpen.med);
+#if ENCODER_NVENC
+            ADD_BOOL(_T("shapes"), detailsharpen.shapes);
+            ADD_FLOAT(_T("shape_min"), detailsharpen.shapeMin, 3);
+            ADD_FLOAT(_T("shape_max"), detailsharpen.shapeMax, 3);
+            ADD_FLOAT(_T("focus_min"), detailsharpen.focusMin, 3);
+            ADD_FLOAT(_T("focus_max"), detailsharpen.focusMax, 3);
+#endif
         }
         if (!tmp.str().empty()) {
             cmd << _T(" --vpp-detailsharpen ") << tmp.str().substr(1);
@@ -18230,6 +18289,17 @@ tstring gen_cmd_help_vpp() {
         FILTER_DEFAULT_DETAILSHARPEN_Z, FILTER_DEFAULT_DETAILSHARPEN_SSTR,
         FILTER_DEFAULT_DETAILSHARPEN_POWER, FILTER_DEFAULT_DETAILSHARPEN_LDMP,
         FILTER_DEFAULT_DETAILSHARPEN_MODE, FILTER_DEFAULT_DETAILSHARPEN_MED ? _T("true") : _T("false"));
+#if ENCODER_NVENC
+    str += strsprintf(_T("")
+        _T("      shapes=<bool>             sharpen only lines and edges that are in focus, not grain or blurred edges (default: %s)\n")
+        _T("      shape_min=<float>         slope from which shapes=true starts to sharpen (default: %.3f)\n")
+        _T("      shape_max=<float>         slope from which it sharpens fully (default: %.3f)\n")
+        _T("      focus_min=<float>         focus from which shapes=true starts to sharpen, 1.0 is fully blurred (default: %.3f)\n")
+        _T("      focus_max=<float>         focus from which it sharpens fully (default: %.3f)\n"),
+        FILTER_DEFAULT_DETAILSHARPEN_SHAPES ? _T("true") : _T("false"),
+        FILTER_DEFAULT_DETAILSHARPEN_SHAPE_MIN, FILTER_DEFAULT_DETAILSHARPEN_SHAPE_MAX,
+        FILTER_DEFAULT_DETAILSHARPEN_FOCUS_MIN, FILTER_DEFAULT_DETAILSHARPEN_FOCUS_MAX);
+#endif
 #endif
 #if ENABLE_VPP_FILTER_CURVES
     str += strsprintf(_T("\n")

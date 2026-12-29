@@ -3952,6 +3952,12 @@ Contrast Adaptive Sharpeningフィルタ。デフォルトでは輝度へ適用�
     blur の種類。0 で 3x3 Gauss、1 で 3x3 Box。
   - med=&lt;bool&gt;  (default=false)  
     blur に 3x3 median を追加適用する。
+  - shapes=&lt;bool&gt;  (default=false)  
+    ピントの合った線や輪郭のみを強調する。グレインやノイズ、平坦な部分、またピントの外れた背景のように意図的にぼかされた輪郭は変化させない。
+  - shape_min=&lt;float&gt;, shape_max=&lt;float&gt;  (default=0.3, 1.0)  
+    shapes=true用。平滑化した輝度の傾き(0-255の輝度の1画素あたりの変化)が、どの程度から強調を始め、どの程度からすべて強調するか。グレインは平滑化するとほとんど傾きが残らない。
+  - focus_min=&lt;float&gt;, focus_max=&lt;float&gt;  (default=1.08, 1.17)  
+    shapes=true用。さらに平滑化したときに輪郭の傾きがどの程度減るか(1.0 = まったく減らない、つまりすでにぼけている)について、どの程度から強調を始め、どの程度からすべて強調するか。
 
 - 使用例
   ```
@@ -3960,6 +3966,9 @@ Contrast Adaptive Sharpeningフィルタ。デフォルトでは輝度へ適用�
 
   例: gauss blur と median を使い、やや強める
   --vpp-detailsharpen z=3,sstr=2.0,power=3,mode=0,med=true
+
+  例: グレインは強調せず、ピントの合った線や輪郭のみを強調する
+  --vpp-detailsharpen sstr=0.8,shapes=true
   ```
 
 ### --vpp-warpsharp [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...

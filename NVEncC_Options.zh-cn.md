@@ -3973,6 +3973,12 @@ Example: 增强边缘的暗部
     模糊类型。0 使用 3x3 高斯，1 使用 3x3 均值。
   - med=&lt;bool&gt;  （默认=false）  
     对模糊后的图像额外应用 3x3 中值滤波。
+  - shapes=&lt;bool&gt;  （默认=false）  
+    仅锐化对焦清晰的线条和边缘。颗粒、噪声、平坦区域以及有意虚化的边缘（例如失焦的背景）保持不变。
+  - shape_min=&lt;float&gt;, shape_max=&lt;float&gt;  （默认=0.3, 1.0）  
+    用于 shapes=true。平滑后亮度的斜率（以 0-255 计，每像素的变化）达到多少时开始锐化，以及达到多少时完全锐化。颗粒经平滑后几乎没有斜率。
+  - focus_min=&lt;float&gt;, focus_max=&lt;float&gt;  （默认=1.08, 1.17）  
+    用于 shapes=true。进一步平滑后边缘变平缓的程度（1.0 = 完全不变，即已经是模糊的）达到多少时开始锐化，以及达到多少时完全锐化。
 
 - 示例
   ```
@@ -3981,6 +3987,9 @@ Example: 增强边缘的暗部
 
   示例：使用高斯模糊+中值，并稍增强化
   --vpp-detailsharpen z=3,sstr=2.0,power=3,mode=0,med=true
+
+  示例：仅锐化对焦清晰的线条和边缘，不增强颗粒
+  --vpp-detailsharpen sstr=0.8,shapes=true
   ```
 
 ### --vpp-warpsharp [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...

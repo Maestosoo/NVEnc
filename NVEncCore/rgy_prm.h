@@ -758,6 +758,11 @@ static const float FILTER_DEFAULT_DETAILSHARPEN_POWER = 4.0f;
 static const float FILTER_DEFAULT_DETAILSHARPEN_LDMP = 1.0f;
 static const int   FILTER_DEFAULT_DETAILSHARPEN_MODE = 1;
 static const bool  FILTER_DEFAULT_DETAILSHARPEN_MED = false;
+static const bool  FILTER_DEFAULT_DETAILSHARPEN_SHAPES = false;
+static const float FILTER_DEFAULT_DETAILSHARPEN_SHAPE_MIN = 0.3f;
+static const float FILTER_DEFAULT_DETAILSHARPEN_SHAPE_MAX = 1.0f;
+static const float FILTER_DEFAULT_DETAILSHARPEN_FOCUS_MIN = 1.08f;
+static const float FILTER_DEFAULT_DETAILSHARPEN_FOCUS_MAX = 1.17f;
 
 static const int   FILTER_DEFAULT_DEBAND_RANGE = 15;
 static const int   FILTER_DEFAULT_DEBAND_THRE_Y = 15;
@@ -3423,6 +3428,10 @@ struct VppDetailSharpen {
     float ldmp;
     int   mode;
     bool  med;
+    // 以下はNVEncのみ対応
+    bool  shapes;   // ピントの合った線や輪郭のみを強調し、グレインやぼけた輪郭は強調しない
+    float shapeMin, shapeMax; // 強調を始める傾きと、すべて強調する傾き (0-255の輝度の、1画素あたりの変化)
+    float focusMin, focusMax; // 強調を始めるピントと、すべて強調するピント (1.0 = 完全にぼけている)
 
     VppDetailSharpen();
     bool operator==(const VppDetailSharpen &x) const;

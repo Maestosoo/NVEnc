@@ -3635,7 +3635,10 @@ VppDetailSharpen::VppDetailSharpen() :
     power(FILTER_DEFAULT_DETAILSHARPEN_POWER),
     ldmp(FILTER_DEFAULT_DETAILSHARPEN_LDMP),
     mode(FILTER_DEFAULT_DETAILSHARPEN_MODE),
-    med(FILTER_DEFAULT_DETAILSHARPEN_MED) {
+    med(FILTER_DEFAULT_DETAILSHARPEN_MED),
+    shapes(FILTER_DEFAULT_DETAILSHARPEN_SHAPES),
+    shapeMin(FILTER_DEFAULT_DETAILSHARPEN_SHAPE_MIN), shapeMax(FILTER_DEFAULT_DETAILSHARPEN_SHAPE_MAX),
+    focusMin(FILTER_DEFAULT_DETAILSHARPEN_FOCUS_MIN), focusMax(FILTER_DEFAULT_DETAILSHARPEN_FOCUS_MAX) {
 }
 
 bool VppDetailSharpen::operator==(const VppDetailSharpen& x) const {
@@ -3645,15 +3648,22 @@ bool VppDetailSharpen::operator==(const VppDetailSharpen& x) const {
         && power == x.power
         && ldmp == x.ldmp
         && mode == x.mode
-        && med == x.med;
+        && med == x.med
+        && shapes == x.shapes
+        && shapeMin == x.shapeMin && shapeMax == x.shapeMax
+        && focusMin == x.focusMin && focusMax == x.focusMax;
 }
 bool VppDetailSharpen::operator!=(const VppDetailSharpen& x) const {
     return !(*this == x);
 }
 
 tstring VppDetailSharpen::print() const {
-    return strsprintf(_T("detailsharpen: z %.2f, sstr %.2f, power %.2f, ldmp %.2f, mode %d, med %s"),
+    auto str = strsprintf(_T("detailsharpen: z %.2f, sstr %.2f, power %.2f, ldmp %.2f, mode %d, med %s"),
         z, sstr, power, ldmp, mode, med ? _T("true") : _T("false"));
+    if (shapes) {
+        str += strsprintf(_T(", only shapes in focus: shape %.2f-%.2f, focus %.2f-%.2f"), shapeMin, shapeMax, focusMin, focusMax);
+    }
+    return str;
 }
 
 VppSoftLight::VppSoftLight() :

@@ -3898,6 +3898,12 @@ Sharpening filter for fine detail enhancement. It boosts texture and low-amplitu
     Blur type. 0 uses 3x3 Gauss, and 1 uses 3x3 Box.
   - med=&lt;bool&gt;  (default=false)  
     Apply an additional 3x3 median to the blurred image.
+  - shapes=&lt;bool&gt;  (default=false)  
+    Sharpen only lines and edges that are in focus. Grain, noise and flat areas are left as they are, and so are edges that are blurred on purpose, such as backgrounds out of focus.
+  - shape_min=&lt;float&gt;, shape_max=&lt;float&gt;  (default=0.3, 1.0)  
+    For shapes=true. The slope of the smoothed luminance, per pixel in levels of 0-255, from which sharpening starts, and from which it is applied fully. Grain has almost no slope left after the smoothing.
+  - focus_min=&lt;float&gt;, focus_max=&lt;float&gt;  (default=1.08, 1.17)  
+    For shapes=true. How much an edge gets flatter by further smoothing (1.0 = not at all, i.e. it is blurred already), from which sharpening starts, and from which it is applied fully.
 
 - Examples
   ```
@@ -3906,6 +3912,9 @@ Sharpening filter for fine detail enhancement. It boosts texture and low-amplitu
 
   Example: using gauss blur and median with slightly stronger enhancement
   --vpp-detailsharpen z=3,sstr=2.0,power=3,mode=0,med=true
+
+  Example: sharpen only lines and edges in focus, not the grain
+  --vpp-detailsharpen sstr=0.8,shapes=true
   ```
 
 ### --vpp-warpsharp [&lt;param1&gt;=&lt;value1&gt;][,&lt;param2&gt;=&lt;value2&gt;],...
