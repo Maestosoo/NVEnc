@@ -3834,7 +3834,7 @@ public:
             }
         }
         m_reuse = std::make_unique<NVEncFrameReuse>(m_log);
-        PrintMes(RGY_LOG_DEBUG, _T("reuse-repeats: enabled, will reuse the result of %d filters.\n"), m_reusePoint - 1);
+        PrintMes(RGY_LOG_INFO, _T("reuse-repeats: on, frames that are the same as the one before skip %d filters.\n"), m_reusePoint - 1);
     }
 
     FrameReleaseData<cudaEvent_t> *cuvidFrameReleaseData() {
